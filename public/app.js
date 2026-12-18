@@ -547,7 +547,7 @@ function syncRefHour(keep) {
   const sel = $("#refHourSel"); if (!sel || !V) return;
   const slots = refSlots(curArea());
   const prev = Number(keep ?? sel.value);
-  sel.innerHTML = slots.length ? slots.map((s) => `<option value="${s.hour}">지난밤 ${HL(s.hour)}~${HL(s.hour + 1)} · 실측 지수 ${s.idx}</option>`).join("") : `<option value="">평소 밤 한 시간(지수 100 기준)</option>`;
+  sel.innerHTML = slots.length ? slots.map((s) => `<option value="${s.hour}">${HL(s.hour)}~${HL(s.hour + 1)} · 지수 ${s.idx}</option>`).join("") : `<option value="">평소 밤 한 시간(지수 100 기준)</option>`;
   sel.value = slots.some((s) => s.hour === prev) ? String(prev) : slots.length ? String(slots[0].hour) : "";
   const h = $("#refHourHint"); if (h) h.textContent = slots.length ? "지난밤 실측 손님 지수가 있는 시간대예요 · 그때 손님 수와 내일 예상 손님 수의 비율로 계산" : "아직 지난밤 실측이 없어 평소(100) 기준으로 계산해요";
 }
@@ -581,7 +581,7 @@ function syncTarget(keep) {
   // 신청 가능 날짜는 내일 하루만(12-19, 사장님) — 다른 날짜는 disabled + "(추후 개발)"
   sel.innerHTML = days.map((d, i) => {
     const v = i === 0 ? (nightPeak(a.forecast) || nightPeak(a.preview))?.index : calIdx(d, a);
-    return `<option value="${d}"${i > 0 ? " disabled" : ""}>${mdw(d)}${i === 0 ? " 내일" : ""} · 손님 지수 ${v ?? "-"}${i > 0 ? "(예정) (추후 개발)" : ""}${holOf(d) ? " · " + holOf(d).name : ""}</option>`;
+    return `<option value="${d}"${i > 0 ? " disabled" : ""}>${mdw(d)} · 지수 ${v ?? "-"}${i > 0 ? "(예정) (추후 개발)" : ""}${holOf(d) ? " · " + holOf(d).name : ""}</option>`;
   }).join("");
   sel.value = days[0];
 }
