@@ -82,7 +82,7 @@ let ALLEYS = null;
 const xAlley = () => (AREA && ALLEYS?.alleys?.find((a) => a.id === AREA)) || null;   // 지금 고른 골목이 확장 골목이면 그 자료
 const areaId = () => (xAlley() ? AREA : curArea()?.id);
 const xDay = () => (/^\d{4}-\d{2}-\d{2}/.test(ALLEYS?.madeAt || "") ? ALLEYS.madeAt.slice(0, 10) : V?.night);
-const X_LABEL = "확장 시연(E) — 오늘 기준 서울시 12시간 예측, 성수 2곳만 실측 검증";
+const X_LABEL = "확장 골목(E) — 오늘 밤 기준";
 function localApi(path, data) {
   const st = loadLocal();
   const mk = (s) => makeView(B.cfg, B.forecast, B.actuals, s, B.baseline, B.preview, B.realStores);
@@ -90,6 +90,8 @@ function localApi(path, data) {
   if (path === "/api/reset") { localStorage.removeItem(LS); return mk(seedState(B.seed)); }
   const r = path === "/api/store" ? upsertStore(st, B.cfg, data) : path === "/api/pledge" ? setPledge(st, data) : setSales(st, data);
   if (r.error) throw new Error(r.error);
+  // 우리 가게 고르기 칩의 좌표(lat·lng)를 가게에 붙임 → 지도 핀이 그 자리에(정적판; 서버판은 moon.pos.v1 로 보완)
+  if (path === "/api/store" && Number(data.lat) && Number(data.lng)) { const s = st.stores.find((x) => x.id === r.id); if (s) Object.assign(s, { lat: Number(data.lat), lng: Number(data.lng) }); }
   localStorage.setItem(LS, JSON.stringify(st));
   const v = mk(st);
   return path === "/api/store" ? v.stores.find((x) => x.id === r.id) : v;
@@ -107,24 +109,48 @@ const loginInfo = () => { try { return JSON.parse(localStorage.getItem(LOGIN)); 
 function showWho() {
   const L = loginInfo(), w = $("#who"); if (!w) return;
   w.hidden = !L;
-  if (L) { w.innerHTML = `<span>${esc(L.shop || "시연 사장님")}</span><button type="button" id="logout">로그아웃</button>`; $("#logout").onclick = () => { localStorage.removeItem(LOGIN); gate(); }; }
+  if (L) { w.innerHTML = `<span>${esc(L.shop || "사장님")}</span><button type="button" id="logout">로그아웃</button>`; $("#logout").onclick = () => { localStorage.removeItem(LOGIN); gate(); }; }
 }
+// 로그인 = 실제 가게 사장 계정으로 들어온 것으로 가정(12-19, 사장님) — 기본 라온 석갈비, 로그인 막에서 3곳 중 고름. 가게 이름·업종·좌표는 자동
+const SHOPS = [
+  { name: "라온 석갈비", kind: "식당", close: 21, lat: 37.545727, lng: 127.054301, area: "POI068" },
+  { name: "노비아 에 노비오", kind: "식당", close: 21, lat: 37.543452, lng: 127.054155, area: "POI068" },
+  { name: "메종 성수돈", kind: "식당", close: 21, lat: 37.543184, lng: 127.052081, area: "POI068" },
+];
+const shopOf = (name) => SHOPS.find((s) => s.name === name) || SHOPS[0];
 function gate() {
   const auto = navigator.webdriver || /[?&]demo\b/.test(location.search);
-  if (auto && !loginInfo()) localStorage.setItem(LOGIN, JSON.stringify({ shop: "시연 사장님 가게", at: new Date().toISOString(), auto: true }));
+  if (auto && !loginInfo()) localStorage.setItem(LOGIN, JSON.stringify({ shop: SHOPS[0].name, at: new Date().toISOString(), auto: true }));
   const L = loginInfo(), box = $("#login");
   box.hidden = !!L; document.body.classList.toggle("locked", !L);
   if (!L) setTimeout(() => box.querySelector("button[type=submit]")?.focus(), 50);
   showWho();
 }
-$("#loginForm").onsubmit = (e) => {
+$("#loginForm").onsubmit = async (e) => {
   e.preventDefault();
-  const shop = (e.target.shop.value || "").trim() || "시연 사장님 가게";
-  localStorage.setItem(LOGIN, JSON.stringify({ shop, at: new Date().toISOString() }));
-  gate(); toast(`${shop} 사장님, 어서 오세요`);
-  const f = $("#storeForm"); if (f && !f.name.value) f.name.value = shop;
+  const shop = shopOf(e.target.shop?.value);
+  localStorage.setItem(LOGIN, JSON.stringify({ shop: shop.name, at: new Date().toISOString() }));
+  gate(); toast(`${shop.name} 사장님, 어서 오세요`);
+  if (V) { await ensureMyStore(); render(); }
 };
 gate();
+// 로그인한 가게를 ④ 신청 가게로 고정: 아직 없으면 자동으로 넣고(이름·업종·마감 21시·좌표), 다른 가게로 다시 로그인하면 그 가게로 바꿈
+async function ensureMyStore() {
+  const L = loginInfo(); if (!L || !V) return;
+  const shop = shopOf(L.shop);
+  const me = V.stores.find((s) => s.id === myId);
+  if (me && me.name === shop.name) return;
+  if (me && !SHOPS.some((s) => s.name === me.name)) return;   // 사장님이 직접 고친 이름은 그대로 둠
+  const a = V.areas.find((x) => x.id === shop.area) || V.areas[0];
+  const data = { id: me ? me.id : null, name: shop.name, kind: shop.kind, area: a.id, usualClose: shop.close, lat: shop.lat, lng: shop.lng, lastHourSales: 150000, refSales: 150000 };
+  try {
+    const s = await api("/api/store", data);
+    myId = s.id; localStorage.setItem("moon.store", myId);
+    const pos = loadPos(); pos[myId] = [shop.lat, shop.lng]; localStorage.setItem(POS, JSON.stringify(pos));
+    const calc = loadCalc(); if (!calc.target) localStorage.setItem(CALC, JSON.stringify({ refSales: 150000, refHour: null, target: V.night, until: null }));
+    V = await api("/api/state");
+  } catch (err) { console.error(err); }
+}
 
 // ── 새벽 여유좌석: 연장 약속한 가게가 여유·조금·만석을 누르면 손님용 화면(/guest.html)에 바로 보임 ──
 const SEATS = "moon.seats.v1";   // { "<storeId>": { level, at, name, area, kind, until } } — 정적 시연판은 이 기기에만
@@ -143,11 +169,12 @@ function seatBox(me, until) {
     <b>새벽 여유좌석 알리기</b>
     <small>연장영업 중(23시 이후) 지금 자리 상황을 한 번 누르면 손님용 화면에 '${HL(until)}까지 · 여유'처럼 바로 떠요. 30분이 지나면 흐리게 보여요.</small>
     <div class="seat-btns" role="group" aria-label="지금 자리 상황">${SEAT_LV.map(([lv, ic, t]) => `<button type="button" data-lv="${lv}" class="${cur?.level === lv ? "on" : ""}" aria-pressed="${cur?.level === lv}">${ic} ${lv}<small>${t}</small></button>`).join("")}</div>
-    <div class="seat-now">${cur ? `지금 손님 화면: ${seatBadge(me.id)}` : "아직 안 알렸어요"} <a href="/guest.html" target="_blank" rel="noopener">손님 화면에서 보기 ↗</a></div>
+    <div class="seat-now">${cur ? `<span class="sn-l">지금 손님 화면</span>${seatBadge(me.id)}` : "아직 안 알렸어요"} <a href="/guest.html" target="_blank" rel="noopener">손님 화면에서 보기 ↗</a></div>
   </div>`;
 }
-function bindSeat(me, until) {
-  document.querySelectorAll("#seatbox [data-lv]").forEach((b) => b.onclick = () => {
+// ④의 #seatbox 와 오른쪽 패널의 #mySeat 이 같은 저장값(SEATS)을 씀 — 한쪽을 누르면 render()로 양쪽 갱신
+function bindSeat(me, until, root = "#seatbox") {
+  document.querySelectorAll(`${root} [data-lv]`).forEach((b) => b.onclick = () => {
     const all = loadSeats();
     all[me.id] = { level: b.dataset.lv, at: new Date().toISOString(), name: me.name, area: me.area, kind: kindOf(me.kind), until: me.until || until };
     localStorage.setItem(SEATS, JSON.stringify(all));
@@ -164,7 +191,7 @@ function toast(msg) {
 // ── 글자 도우미 ──
 const t5 = (s) => (!s ? "-" : String(s).replace("T", " ").slice(5, 16));
 const nw = (s) => `<span class="nw">${s}</span>`;
-const tagName = (s) => `${esc(s.name)}${s.sample ? " · 가상" : ""}`;
+const tagName = (s) => esc(s.name);   // 12-18 밤, 사장님: 실제 서비스처럼 — ' · 가상' 꼬리표 안 붙임
 const man = (n) => {                       // 145000 → "14.5만", 6000 → "6천"
   if (n == null) return "-";
   const a = Math.abs(n), sg = n < 0 ? "−" : "";
@@ -190,7 +217,7 @@ function renderAreaBar() {
   if (!f.children.length) {
     // 골목 고르기 하나로(12-18 밤, 사장님 말): 실측 2곳(실시간 점) 먼저, 확장 8곳은 (E) — 모두 같은 라디오(events.js '다른 골목'도 이 라디오를 누름)
     f.innerHTML = V.areas.map((a) => `<label class="live"><input type="radio" name="areaF" value="${a.id}"><span><i class="rt" aria-label="실시간"></i>${esc(a.label)}</span></label>`).join("")
-      + (ALLEYS ? ALLEYS.alleys.map((a) => `<label class="xa"><input type="radio" name="areaF" value="${esc(a.id)}"><span>${esc(a.short || a.label)}${a.id === "POI076" ? " 🎆" : ""}<small>(E)</small></span></label>`).join("") : "");
+      + (ALLEYS ? ALLEYS.alleys.map((a) => `<label class="xa"><input type="radio" name="areaF" value="${esc(a.id)}"><span>${esc(a.short || a.label)}<small>(E)</small></span></label>`).join("") : "");
     f.onchange = (e) => { if (e.target?.value) setArea(e.target.value); };
   }
   const x = xAlley(), cur = areaId();
@@ -198,7 +225,7 @@ function renderAreaBar() {
     i.checked = i.value === cur;
     if (i.checked && f.scrollWidth > f.clientWidth) { const l = i.closest("label"); f.scrollLeft = Math.max(0, l.offsetLeft - f.clientWidth / 2 + l.offsetWidth / 2); }
   });
-  if (x) { $("#abNote").textContent = `${x.label} · ${x.gu || ""} · 확장 시연(E) · 오늘 밤 기준, 가게는 가상`; return; }
+  if (x) { $("#abNote").textContent = `${x.label} · ${x.gu || ""} · 확장 골목(E) · 오늘 밤 기준`; return; }
   const a = curArea();
   const cnt = REAL.filter((r) => r.area === a.id).length;
   $("#abNote").textContent = `내일 = ${mdw(V.night)} 밤${cnt ? ` · 이 골목 영업 중 음식점 ${cnt}곳` : ""}`;
@@ -212,6 +239,12 @@ function setArea(id) {
 }
 const fitBar = () => document.documentElement.style.setProperty("--hh", ($("header.site")?.offsetHeight || 64) + "px");
 addEventListener("resize", fitBar);
+
+// ── 어느 예보를 기준으로 쓸지(12-18 밤, 사장님 "예상이 다 100"): 당일 15시 재확인(forecast)을 먼저, 없으면 전날 15시 예보(preview) ──
+// 전날 예보가 행사·비 소식 전에 만들어져 전 시간 100이면 '정보 없음'으로 보여 주고 그래프의 점선 막대는 그리지 않음
+const mainFc = (a) => (a.forecast?.hours ? a.forecast : a.preview) || null;
+const fcLabel = (a) => (a.forecast?.hours ? "당일 15시 재확인" : "전날 15시 예보");
+const flatPreview = (a) => { const hs = Object.values(a?.preview?.hours || {}); return hs.length > 0 && a.preview.rainKnown === false && hs.every((x) => x?.index === 100); };
 
 // ── 이유(왜 그날·그 시간에 사람이 많을지) — 공휴일·요일·연말·행사·날씨·인구 예측 ──
 const firstTime = (s) => { const m = String(s || "").match(/(\d{1,2}):(\d{2})/); return m ? Number(m[1]) + Number(m[2]) / 60 : null; };
@@ -237,13 +270,12 @@ function reasonsFor(date, a, withForecast) {
     const mega = evs.filter((e) => e.size === "mega");
     out.push(["행사", `근처 행사 ${evs.length}건${mega.length ? `(큰 행사 ${esc(mega[0].name)})` : ""} · 가장 늦게 끝나는 곳 ${esc(late.name)} ${esc(endLabel(late.endTime))}`]);
   }
-  const fc = withForecast ? (a.preview || a.forecast) : null;
+  const fc = withForecast ? mainFc(a) : null;
   if (fc?.hours) {
     const hs = Object.values(fc.hours);
     const rain = Math.max(...hs.map((x) => x.rain ?? 0));
     const cut = Math.max(0, ...hs.map((x) => (x.rawIndex ?? x.index) - x.index));
     out.push(["날씨", rain >= 40 ? `비 올 확률 최고 ${rain}% — 비가 오면 덜 나와서 최대 ${cut}점 낮춰 반영` : `${rain ? `비 올 확률 ${rain}% 이하` : "비 소식 없음"} — 날씨 영향은 작아요${cut ? `(최대 ${cut}점 낮춰 반영)` : ""}`]);
-    out.push(["인구 예측", "서울시 실시간 도시데이터의 12시간 뒤 인구 예측을 평소 같은 요일과 견줌"]);
   } else {
     const cd = calDay(date);
     if (cd?.why && !/^평소$/.test(cd.why)) out.push(["메모", esc(cd.why)]);
@@ -254,7 +286,7 @@ const reasonList = (rs) => rs.length ? `<ul class="why-list">${rs.map(([k, t]) =
 
 // 시간별 이유: 행사가 끝나는 시각, 비 보정, 자정 뒤 술집만
 function hourNotes(a) {
-  const fc = a.preview || a.forecast, notes = {};
+  const fc = mainFc(a), notes = {};
   const add = (h, t) => { (notes[h] ||= []).push(t); };
   const evs = eventsOn(V.night, a.id);
   const byH = {};
@@ -262,7 +294,6 @@ function hourNotes(a) {
   for (const [h, list] of Object.entries(byH)) add(Number(h), `행사 ${list.length}곳이 문 닫음(${esc(list[0].name)}${list.length > 1 ? " 등" : ""}) → 골목으로 흘러나옴`);
   for (const [h, x] of Object.entries(fc?.hours || {})) { const c = (x.rawIndex ?? x.index) - x.index; if (c > 0 && x.rain >= 30) add(Number(h), `비 올 확률 ${x.rain}% → ${c}점 낮춤`); }
   add(24, "자정부터는 술집만 계산(식당·카페는 23시까지)");
-  if (fc?.hours?.[24]?.corrected === "midnight") add(24, "자정 칸은 23시·1시 예측의 중간값으로 보정 — 서울시 0시 예측이 직접 잰 기록보다 높게 나와서(시범 때 실측으로 보정값 확정)");
   return Object.entries(notes).map(([h, t]) => [Number(h), t]).filter(([h]) => kvHours().includes(h)).sort((x, y) => x[0] - y[0]);
 }
 
@@ -296,7 +327,7 @@ function renderKindView() {
 
 function chart(a, legend) {
   const hours = kvHours(), bar = kv() === "bar";
-  const pv = a.preview?.hours || {}, rc = a.forecast?.hours || {};
+  const flat = flatPreview(a), pv = flat ? {} : (a.preview?.hours || {}), rc = a.forecast?.hours || {};
   const vals = hours.flatMap((h) => [pv[h]?.index, rc[h]?.index]).filter((v) => v != null);
   const top = Math.max(150, ...vals) * 1.1;
   const pct = (v) => (v == null ? 0 : Math.max(v, 4) / top * 100);
@@ -320,15 +351,15 @@ function chart(a, legend) {
         <div class="base" style="bottom:calc(${hasPop ? 40 : 26}px + (100% - ${hasPop ? 62 : 48}px) * ${100 / top})"><span>100</span></div>
         <div class="cols">${cols}</div>
       </div>
-      <div class="legend">${legend || `<span><i class="rc"></i>당일 15시 재확인</span><span><i class="pv"></i>전날 15시 예보</span>`}<span class="basekey"><i></i>점선 = 평소 같은 시각(100)</span>${hasPop ? `<span>막대 아래 = 예상 인구(명)</span>` : ""}${bar ? `<span class="eat"><i></i>식당·카페는 ${HL(EAT_END)}까지</span>` : ""}</div>
-      ${dawn ? `<p class="dawn-note"><i></i>${a.id && !V.areas.some((x) => x.id === a.id) ? "새벽 0~2시: 평소 값이 주민까지 섞여 비교가 거칠어요(E) — 숫자보다 예상 인구를 보세요" : "새벽 0~2시: 평일 밤 기록과 비교(E) — 실제 인구는 줄어듦"}</p>` : ""}
+      <div class="legend">${legend || `<span><i class="rc"></i>당일 15시 재확인</span>${flat ? `<span class="pv-none">전날 예보: 정보 없음(행사·비 소식 전이라 평소 100)</span>` : `<span><i class="pv"></i>전날 15시 예보</span>`}`}<span class="basekey"><i></i>점선 = 평소 같은 시각(100)</span>${hasPop ? `<span>막대 아래 = 예상 인구(명)</span>` : ""}${bar ? `<span class="eat"><i></i>식당·카페는 ${HL(EAT_END)}까지</span>` : ""}</div>
+      ${dawn ? `<p class="dawn-note"><i></i>새벽 0~2시(E) — 숫자보다 막대 아래 예상 인구를 보세요</p>` : ""}
     </div>`;
 }
 const moons = (count, min) => Array.from({ length: min }, (_, i) => `<i class="${i < count ? "on" : ""}"></i>`).join("");
 const pledgeLine = (a) => `<div class="pledge ${a.pledge.formed ? "ok" : ""}">
     <div class="moons" aria-hidden="true">${moons(a.pledge.count, V.min)}</div>
-    <div><b>${a.pledge.formed ? `약속 성립 — ${a.pledge.count}곳이 함께 늦게 엽니다` : `내일 함께 연장 ${a.pledge.count}/${V.min}곳`}</b>
-    <small>${a.pledge.formed ? "이 결과로 발주·근무를 정하세요" : `${a.pledge.need}곳 더 모이면 성립 · 마감 ${esc(V.deadline)}`}</small></div>
+    <div><b>${a.pledge.formed ? `약속 성립 — ${a.pledge.count}곳 모두 ${HL(MIN_UNTIL())}까지 함께 엽니다` : `내일 함께 연장 ${a.pledge.count}/${V.min}곳`}</b>
+    <small>${a.pledge.formed ? "그 뒤는 가게마다 · 이 결과로 발주·근무를 정하세요" : `${a.pledge.need}곳 더 모이면 성립(5곳 모두 ${HL(MIN_UNTIL())}까지) · 마감 ${esc(V.deadline)}`}</small></div>
   </div>`;
 
 // ── 첫 화면 카드 ──
@@ -364,7 +395,7 @@ function renderForecast() {
             <div class="say"><strong>${vsUsual(main?.index)}</strong><small>${main ? `저녁 21~23시 중 ${HL(main.hour)} 최고` : ""}</small></div>
           </div>
           <div class="two">
-            <div><small>전날 15시 예보</small><b>${pp?.index ?? "-"}</b><span class="pill sm ${pb.key}">${pb.label}</span></div>
+            <div><small>전날 15시 예보</small><b>${pp?.index ?? "-"}</b>${flatPreview(a) ? `<span class="pill sm">정보 없음</span>` : `<span class="pill sm ${pb.key}">${pb.label}</span>`}</div>
             <div><small>당일 15시 재확인</small><b>${rp?.index ?? "-"}</b><span class="pill sm ${rb.key}">${rb.label}</span></div>
           </div>
           <h4 class="why-h">이렇게 보는 이유</h4>
@@ -388,16 +419,15 @@ function renderXHero(x) {
   $("#heroCard").innerHTML = `
     <div class="hc-top"><h2>오늘 밤 손님 예보(E)</h2><span class="hc-area">${esc(x.label)}</span></div>
     <div class="hc-num"><b class="${b.key}">${main?.index ?? "-"}</b>
-      <div><strong>${vsUsual(main?.index)}</strong><small>${main ? `저녁 ${HL(main.hour)} 기준 · 평소 같은 요일 = 100 · 확장 시연(E)` : "확장 시연(E)"}</small></div></div>
+      <div><strong>${vsUsual(main?.index)}</strong><small>${main ? `저녁 ${HL(main.hour)} 기준 · 평소 같은 요일 = 100 · 확장 골목(E)` : "확장 골목(E)"}</small></div></div>
     ${chart(xPseudo(x), X_LEGEND)}`;
 }
 function xReasons(x) {
   const out = [];
-  if (x.nowPop) out.push(["지금 인구", `${esc(x.nowAt || "")} 약 ${Number(x.nowPop).toLocaleString("ko-KR")}명${x.congest ? ` · ${esc(x.congest)}` : ""}(서울시 실시간 도시데이터)`]);
+  if (x.nowPop) out.push(["지금 인구", `${esc(x.nowAt || "")} 약 ${Number(x.nowPop).toLocaleString("ko-KR")}명${x.congest ? ` · ${esc(x.congest)}` : ""}`]);
   const evs = eventsOn(xDay(), x.id), n = evs.length || (x.events || []).length;
   out.push(["행사", n ? `근처 행사 ${n}건${evs[0] ? ` · 예: ${esc(evs[0].name)}` : ""}` : "오늘 확인된 근처 행사 없음"]);
   if (x.rain) out.push(["날씨", esc(x.rain)]);
-  out.push(["인구 예측", "서울시 12시간 뒤 인구 예측을 그 동네 평소 같은 요일과 견줌(E)"]);
   return out;
 }
 function renderXForecast(x) {
@@ -419,14 +449,14 @@ function renderXForecast(x) {
         <div>
           ${chart(xPseudo(x), X_LEGEND)}
           ${rows ? `<h4 class="why-h">시간별로 보면</h4><ul class="hnotes">${rows}</ul>` : ""}
-          <details class="xmore"><summary>계산 방법·한계 보기</summary><p class="note">${esc(ALLEYS.note || "")}</p></details>
         </div>
       </div>
     </article>`;
 }
-const xSeat = (s) => (s.seat ? `<span class="seat ${s.seat === "만석" ? "full" : s.seat === "조금" ? "few" : "ok"}">${(SEAT_LV.find((l) => l[0] === s.seat) || SEAT_LV[0])[1]} ${esc(s.seat)} · 시연</span>` : "");
-const xStoreInfo = (s, x) => `<b>${esc(s.name)} · 가상</b><span>${esc(kindOf(s.kind))} · ${esc(x.label)}</span>${s.until ? `<span class="on">오늘 ${HL(s.until)}까지 연장(시연)</span>` : ""}${s.seat ? `<span>새벽 자리 ${xSeat(s)}</span>` : ""}<small>확장 시연용 가상 가게</small>`;
-const xNote = (what) => `<div class="xnote"><b>${what}은 성수 2곳에서 먼저 — 확장 골목은 시범 뒤</b><span>지금 고른 골목은 확장 시연(E)이에요. 실측 골목으로 바꿔 보세요.</span><div class="xgo">${V.areas.map((a) => `<button type="button" class="btn line sm" data-xgo="${esc(a.id)}">${esc(a.label)} 보기</button>`).join("")}</div></div>`;
+const xSeat = (s) => (s.seat ? `<span class="seat ${s.seat === "만석" ? "full" : s.seat === "조금" ? "few" : "ok"}">${(SEAT_LV.find((l) => l[0] === s.seat) || SEAT_LV[0])[1]} ${esc(s.seat)}</span>` : "");
+const xName = (s) => esc(String(s.name || "").replace(/^예시\s*/, ""));   // 확장 골목 자료의 '예시 ' 머리말은 화면에 안 보이게(12-19 사장님)
+const xStoreInfo = (s, x) => `<b>${xName(s)}</b><span>${esc(kindOf(s.kind))} · ${esc(x.label)}</span>${s.until ? `<span class="on">오늘 ${HL(s.until)}까지 연장(E)</span>` : ""}${s.seat ? `<span>새벽 자리 ${xSeat(s)}</span>` : ""}<small>확장 골목(E)</small>`;
+const xNote = (what) => `<div class="xnote"><b>${what}은 성수 2곳에서 먼저 — 확장 골목은 시범 뒤</b><span>지금 고른 골목은 확장 골목(E)이에요. 실측 골목으로 바꿔 보세요.</span><div class="xgo">${V.areas.map((a) => `<button type="button" class="btn line sm" data-xgo="${esc(a.id)}">${esc(a.label)} 보기</button>`).join("")}</div></div>`;
 const bindXGo = (root) => root?.querySelectorAll("[data-xgo]").forEach((b) => b.onclick = () => setArea(b.dataset.xgo));
 
 // ── 날짜별 연장 신청 가게(내일 = 약속, 그 밖의 날 = 행사 날 동의·우리 가게 날짜 동의) ──
@@ -457,8 +487,8 @@ function renderCalendar() {
   const cell = (v) => { if (v == null) return `<span class="dot none">-</span>`; const b = bucket(v); return `<span class="dot ${b.key}">${v}</span>`; };
   const evLine = (evs) => {
     if (!evs.length) return `<span class="ev-none">이 골목엔 이날 행사가 없어요</span>`;
-    const top = evs.slice().sort((p, q) => (p.size === "mega" ? -1 : 0) - (q.size === "mega" ? -1 : 0) || (firstTime(q.endTime) ?? 0) - (firstTime(p.endTime) ?? 0)).slice(0, 3);
-    return `<ul class="wk-ev">${top.map((e) => `<li>${e.size === "mega" ? "<b>큰 행사</b> " : ""}${esc(e.name)}${endLabel(e.endTime) ? ` <small>· ${esc(endLabel(e.endTime))} 끝남</small>` : ""}</li>`).join("")}${evs.length > 3 ? `<li class="more">외 ${evs.length - 3}건 — ③ 주요 행사에서</li>` : ""}</ul>`;
+    const top = evs.slice().sort((p, q) => (p.size === "mega" ? -1 : 0) - (q.size === "mega" ? -1 : 0) || (firstTime(q.endTime) ?? 0) - (firstTime(p.endTime) ?? 0)).slice(0, 2);
+    return `<ul class="wk-ev">${top.map((e) => `<li>${e.size === "mega" ? "<b>큰 행사</b> " : ""}${esc(e.name)}${endLabel(e.endTime) ? ` <small>· ${esc(endLabel(e.endTime))} 끝남</small>` : ""}</li>`).join("")}${evs.length > 2 ? `<li class="more">외 ${evs.length - 2}건 — ③ 주요 행사에서</li>` : ""}</ul>`;
   };
   const rows = days.map((date) => {
     const cd = x ? null : calDay(date);
@@ -469,19 +499,32 @@ function renderCalendar() {
     return `<tr class="${cd?.kind || "none"}${hol ? " hol" : ""}${date === V.night ? " tmr" : ""}">
       <td class="dd">${date === V.night ? "<em>내일</em>" : ""}${mdw(date)}${cd?.kind === "sim" ? "<sup>E</sup>" : ""}</td>
       <td class="ix">${cell(v)}</td>
-      <td class="why">${x ? "" : `<span class="wk-why">${esc(why) || "평소"}</span>`}${evLine(evs)}</td>
-      <td class="pk">${x ? `<span class="none">시범 뒤</span>` : n ? `<b class="${n >= V.min ? "ok" : ""}">${n}곳${n >= V.min ? " 성립" : ""}</b><span>${KIND_ORDER.map((k) => (kvMatch(k) ? `<em>${k} ${kc[k]}</em>` : `${k} ${kc[k]}`)).join(" · ")}</span>` : `<span class="none">아직 없음</span>`}</td>
+      <td class="why" data-l="이유">${x ? "" : `<span class="wk-why">${esc(why) || "평소"}</span>`}</td>
+      <td class="evs" data-l="주요 행사">${evLine(evs)}</td>
+      <td class="pk">${x ? `<span class="none">시범 뒤</span>` : date !== V.night ? `<span class="none">추후 개발</span>` : n ? `<b class="${n >= V.min ? "ok" : ""}">${n}곳${n >= V.min ? " 성립" : ""}</b><span>${KIND_ORDER.map((k) => (kvMatch(k) ? `<em>${k} ${kc[k]}</em>` : `${k} ${kc[k]}`)).join(" · ")}</span>` : `<span class="none">아직 없음</span>`}</td>
     </tr>`;
   }).join("");
   const label = x ? x.label : a.label;
   $("#calendar").innerHTML = `${x ? `<p class="xflag">확장 골목(E) — 날짜별 손님 예보·연장 신청은 성수 2곳에서 먼저, 여기선 그 골목 행사만 보여요</p>` : ""}
-    <div class="table-scroll"><table class="caltab week"><thead><tr><th>날짜</th><th>손님 지수</th><th>이유 · 주요 행사</th><th>연장 신청 가게</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="note">${esc(label)}${x ? "" : ` · ${kv() === "bar" ? "술집 보기 — 자정 뒤(새벽 0~2시) 흐름은 ① 내일 밤 그래프에서 보세요" : "식당·카페 보기 — 23시까지 장사 기준"} · 손님 지수 = 저녁 21~23시 최고값(평소 같은 요일 = 100). ${esc(CAL.note || "")}${/[.)]$/.test(CAL.note || ".") ? "" : "."} 연장 신청 = 내일은 함께 연장 약속, 그 밖의 날은 '주요 행사' 동의와 계산기 날짜 동의(이 기기 기준).`}</div>`;
+    <div class="table-scroll"><table class="caltab week five"><thead><tr><th>날짜</th><th>손님 지수</th><th>이유</th><th>주요 행사</th><th>연장 신청 가게</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="note">${esc(label)}${x ? "" : ` · ${kv() === "bar" ? "술집 보기 — 자정 뒤(새벽 0~2시) 흐름은 ① 내일 밤 그래프에서 보세요" : "식당·카페 보기 — 23시까지 장사 기준"}<br>손님 지수 = 저녁 21~23시 최고값(평소 같은 요일 = 100) · 연장 신청은 지금 내일 밤만 받아요 · 다른 날짜는 추후 개발`}</div>`;
 }
 
 // ── ④ 예상 매출 계산기(12-18 밤, 사장님 말: 원가·인건비·남는 돈 빼고 매출만) ──
 // 시간별 예상 매출 = 평소 밤 한 시간 매출(사장님 입력) × 그 시간 예상 손님 지수 ÷ 100 → 늦게 열 시간만 더함(E)
-const CALC = "moon.calc.v1";   // { refSales, target, until } — 예전 칸(refHour·hourCost·costRate)은 있어도 안 씀
+const CALC = "moon.calc.v1";   // { refSales, refHour, target, until } — refHour = 넣은 매출의 시간대(지난밤 실측 지수가 있는 시간), 예전 칸(hourCost·costRate)은 있어도 안 씀
+const SALES = "moon.sales.v1"; // 연장영업 한 날과 매출 기록 [{date, area, until, sales, expected}] — 다음 예상 매출 추천의 재료(처음 쓰는 가게는 빈 상태)
+const loadSales = () => { try { const a = JSON.parse(localStorage.getItem(SALES)); return Array.isArray(a) ? a : []; } catch { return []; } };
+// 지난밤 실측 지수가 있는 시간대(성적표의 실제 칸) → "21~22시 · 실측 지수 119"
+const refSlots = (a) => (a?.report?.rows || []).filter((r) => r.actual != null).map((r) => ({ hour: r.hour, idx: r.actual }));
+function syncRefHour(keep) {
+  const sel = $("#refHourSel"); if (!sel || !V) return;
+  const slots = refSlots(curArea());
+  const prev = Number(keep ?? sel.value);
+  sel.innerHTML = slots.length ? slots.map((s) => `<option value="${s.hour}">지난밤 ${HL(s.hour)}~${HL(s.hour + 1)} · 실측 지수 ${s.idx}</option>`).join("") : `<option value="">평소 밤 한 시간(지수 100 기준)</option>`;
+  sel.value = slots.some((s) => s.hour === prev) ? String(prev) : slots.length ? String(slots[0].hour) : "";
+  const h = $("#refHourHint"); if (h) h.textContent = slots.length ? "지난밤 실측 손님 지수가 있는 시간대예요 · 그때 손님 수와 내일 예상 손님 수의 비율로 계산" : "아직 지난밤 실측이 없어 평소(100) 기준으로 계산해요";
+}
 const loadCalc = () => { try { const o = JSON.parse(localStorage.getItem(CALC)); return o && typeof o === "object" ? o : {}; } catch { return {}; } };
 function curKind() { return $('#storeForm input[name="kind"]:checked')?.value || "식당"; }
 function syncKind(keepClose) {
@@ -493,44 +536,52 @@ function syncKind(keepClose) {
   $("#kindHint").textContent = k === "술집" ? `술집은 ${HL(BAR_END)}까지 계산해요` : `식당·카페는 ${HL(EAT_END)}까지만 계산해요 — 그 뒤엔 밥 손님이 거의 없어요`;
   syncUntil();
 }
-// 몇 시까지 늦게 열지: 평소 마감 + 1시간 ~ 업종 마감선
+// 최소 연장 시각(12-19 00:00, 사장님 "최소연장시간을 설정하는 게 낫지 않아?"): 약속 성립 = 같은 골목 5곳이 모두 이 시각까지는 여는 것(그 뒤는 가게마다). view.mjs 가 V.minUntil 로 내려 줌, 없으면 23
+const MIN_UNTIL = () => Number(V?.minUntil) || 23;
+// 몇 시까지 늦게 열지: max(평소 마감 + 1시간, 최소 연장 시각) ~ 업종 마감선
 function syncUntil(keep) {
   const sel = $("#untilSel"); if (!sel) return;
-  const c = Number($("#closeSel").value), maxU = KINDS[curKind()]?.maxUntil ?? EAT_END;
+  const c = Number($("#closeSel").value), maxU = KINDS[curKind()]?.maxUntil ?? EAT_END, minU = MIN_UNTIL();
   const prev = Number(keep ?? sel.value);
-  const opts = []; for (let h = c + 1; h <= maxU; h++) opts.push(h);
+  const opts = []; for (let h = Math.max(c + 1, minU); h <= maxU; h++) opts.push(h);
   sel.innerHTML = opts.length ? opts.map((h) => `<option value="${h}">${HL(h)}까지</option>`).join("") : `<option value="${c}">더 늦게 열지 않음</option>`;
   sel.value = String(opts.includes(prev) ? prev : opts.length ? opts[opts.length - 1] : c);
+  const hint = $("#untilHint"); if (hint) hint.textContent = `약속은 5곳 모두 ${HL(minU)}까지 여는 게 조건이에요 · 더 늦게는 가게마다`;
 }
 function syncTarget(keep) {
   const sel = $("#targetSel"); if (!V) return;
   const a = curArea(), prev = keep ?? sel.value;
   const days = Array.from({ length: 7 }, (_, i) => addDays(V.night, i));
+  // 신청 가능 날짜는 내일 하루만(12-19, 사장님) — 다른 날짜는 disabled + "(추후 개발)"
   sel.innerHTML = days.map((d, i) => {
-    const v = i === 0 ? (nightPeak(a.preview) || nightPeak(a.forecast))?.index : calIdx(d, a);
-    return `<option value="${d}">${mdw(d)}${i === 0 ? " 내일" : ""} · 손님 지수 ${v ?? "-"}${i > 0 ? "(E)" : ""}${holOf(d) ? " · " + holOf(d).name : ""}</option>`;
+    const v = i === 0 ? (nightPeak(a.forecast) || nightPeak(a.preview))?.index : calIdx(d, a);
+    return `<option value="${d}"${i > 0 ? " disabled" : ""}>${mdw(d)}${i === 0 ? " 내일" : ""} · 손님 지수 ${v ?? "-"}${i > 0 ? "(E) (추후 개발)" : ""}${holOf(d) ? " · " + holOf(d).name : ""}</option>`;
   }).join("");
-  sel.value = days.includes(prev) ? prev : days[0];
+  sel.value = days[0];
 }
-const untilOf = (me, calc) => { const K = KINDS[kindOf(me.kind)], close = Number(me.usualClose) || K.close; return Math.min(Math.max(Number(calc?.until) || K.maxUntil, close + 1), K.maxUntil); };
+const untilOf = (me, calc) => { const K = KINDS[kindOf(me.kind)], close = Number(me.usualClose) || K.close; return Math.min(Math.max(Number(calc?.until) || K.maxUntil, close + 1, MIN_UNTIL()), K.maxUntil); };
 
-// 내일 = 전날 15시 시간별 예보(없으면 재확인 값), 그 밖의 날 = 이번 주 달력의 그날 지수를 모든 시간에(E)
+// 내일 = 당일 15시 재확인 시간별 예보(없으면 전날 15시 예보), 그 밖의 날 = 이번 주 달력의 그날 지수를 모든 시간에(E)
 function estimate(calc, a) {
   const kind = kindOf(calc.kind), K = KINDS[kind], close = Number(calc.usualClose) || K.close, maxU = K.maxUntil;
-  const until = Math.min(Math.max(Number(calc.until) || maxU, close + 1), maxU);
+  const until = Math.min(Math.max(Number(calc.until) || maxU, close + 1, MIN_UNTIL()), maxU);   // 최소 연장 시각(23시)보다 이르게는 안 잡음
   const refSales = Math.max(0, Number(calc.refSales) || 0);
   const tmr = calc.target === V.night;
   const dayIdx = tmr ? null : calIdx(calc.target, a) ?? 100;
-  const idxAt = (h) => (tmr ? (a.preview?.hours?.[h]?.index ?? a.forecast?.hours?.[h]?.index ?? null) : dayIdx);
+  const idxAt = (h) => (tmr ? (a.forecast?.hours?.[h]?.index ?? a.preview?.hours?.[h]?.index ?? null) : dayIdx);
+  // 처음 쓰는 가게(12-19): 넣은 시간대의 실측 지수(refIdx)를 기준으로 비례 — 예상 매출(h) = 넣은 매출 × (h시 예상 지수 ÷ 실측 지수)
+  const slot = refSlots(a).find((s) => s.hour === Number(calc.refHour)) || refSlots(a)[0] || null;
+  const refHour = slot?.hour ?? null, refIdx = slot?.idx ?? 100;
+  const refPop = refHour != null && a.base?.[refHour] ? Math.round(a.base[refHour] * refIdx / 100) : null;
   const rows = []; let total = 0;
   for (const h of NIGHT.filter((x) => x >= close && x < until)) {
     const idx = idxAt(h), usual = a.base?.[h];
     const pop = tmr && a.forecast?.hours?.[h]?.pop != null ? a.forecast.hours[h].pop : idx != null && usual ? Math.round(usual * idx / 100) : null;
-    const sales = idx != null ? Math.round(refSales * idx / 100 / 100) * 100 : null;
+    const sales = core.scaleSales ? core.scaleSales(refSales, refIdx, idx) : (idx != null ? Math.round(refSales * idx / refIdx / 100) * 100 : null);
     if (sales != null) total += sales;
     rows.push({ hour: h, idx, pop, sales });
   }
-  return { kind, close, maxU, until, refSales, tmr, rows, total, canExtend: close < maxU };
+  return { kind, close, maxU, until, refSales, refHour, refIdx, refPop, tmr, rows, total, canExtend: close < maxU };
 }
 function hourRows(e) {
   const max = Math.max(1, ...e.rows.map((r) => r.sales || 0));
@@ -544,18 +595,49 @@ function hourRows(e) {
 
 // 네이버와 정식 연동 전 임시: 사장님이 스마트플레이스에서 직접 '임시 영업시간'을 바꾸도록 바로가기 + 넣을 문구 복사
 const placeBox = (text) => `<div class="copy place-go">
-    <div>지도 앱 '임시 영업시간'에 넣을 문구: <b id="placeText">${esc(text)}</b></div>
+    <div>지도 앱 '임시 영업시간'에 넣을 문구<b id="placeText" class="place-text">${esc(text)}</b></div>
     <div class="go-row"><button type="button" class="ghost" id="copyPlace">문구 복사</button>
       <a class="btn gold sm" href="${esc(NAVER_GUIDE.url)}" target="_blank" rel="noopener">네이버 스마트플레이스에서 영업시간 바꾸기 ↗</a></div>
   </div>`;
 
 // 내일 연장 약속(④의 #pledgeBtn 과 오른쪽 '내일 밤 연장 영업 신청'이 같이 씀) — 손님 화면(guest)은 moon.state.v2 를 읽음
+// 취소는 가능(12-19 사장님): 서비스에서는 위약금 3만 원이 함께 약속한 가게들에 나뉘어 감 — 지금은 결제 없이 바로 취소, 5곳→4곳이면 '보류' 알림
+const PENALTY_TXT = "취소하면 위약금 3만 원이<br>함께 약속한 가게들에 나뉘어 갑니다";
 async function pledgeTomorrow(me, on, until) {
+  if (!!me.pledged === !!on) return;
   const a = V.areas.find((x) => x.id === me.area) || curArea();
   const before = a.pledge.formed;
   V = await api("/api/pledge", { id: me.id, pledged: on, until });
   const now = V.areas.find((x) => x.id === me.area)?.pledge;
-  if (on && !before && now?.formed) toast(`${a.label} 약속 성립 — 내일 밤 ${now.count}곳이 함께 엽니다`);
+  noteChange(a.label, mdw(V.night), before, !!now?.formed, now?.count ?? 0);
+  if (!on && before === !!now?.formed) toast("내일 밤 연장 신청을 취소했어요");
+}
+
+// ── 성립 알림(12-19 00:00, 사장님 "5개 가게가 합의했으면 알림이 가야 할 거 아니야") — 약속이 성립·보류로 바뀌면 먼저 동의한 사장님들께 카카오톡 알림톡·문자 ──
+// 정적판: 기록만(moon.notes.v1 배열 [{at, area, text, via}]) — 실제 발송은 서버 연동 뒤
+const NOTES = "moon.notes.v1", NOTIFY = "moon.notify.v1";   // notify = { kakao:true, sms:true }
+const loadNotes = () => { try { const a = JSON.parse(localStorage.getItem(NOTES)); return Array.isArray(a) ? a : []; } catch { return []; } };
+const loadNotify = () => { try { const o = JSON.parse(localStorage.getItem(NOTIFY)); return o && typeof o === "object" ? { kakao: o.kakao !== false, sms: o.sms !== false } : { kakao: true, sms: true }; } catch { return { kakao: true, sms: true }; } };
+const viaText = () => { const n = loadNotify(); return [n.kakao ? "카카오톡 알림톡" : "", n.sms ? "문자" : ""].filter(Boolean).join("·") || "알림(꺼짐)"; };
+function addNote(area, text) {
+  const all = loadNotes(); all.unshift({ at: new Date().toISOString(), area, text, via: viaText() });
+  localStorage.setItem(NOTES, JSON.stringify(all.slice(0, 30)));
+  toast(text);
+}
+// 성립 전→후: "N곳 성립 — 먼저 동의한 N-1곳 사장님께 알렸어요", 성립 후→전: "N곳으로 줄어 약속 보류 — 알림 보냄"
+function noteChange(areaLabel, dayLabel, before, after, count) {
+  if (!before && after) addNote(areaLabel, `${areaLabel} ${dayLabel} 밤 ${count}곳 성립 — 먼저 동의한 ${Math.max(0, count - 1)}곳 사장님께 ${viaText()}로 알렸어요`);
+  else if (before && !after) addNote(areaLabel, `${areaLabel} ${dayLabel} 밤 ${count}곳으로 줄어 약속 보류 — ${viaText()}로 알림 보냄`);
+}
+function renderMyNotes() {
+  const box = $("#myNotes"); if (!box) return;
+  const notes = loadNotes().slice(0, 3), n = loadNotify();
+  box.innerHTML = `<b class="mb-h">알림<span class="mb-n">${loadNotes().length ? `${loadNotes().length}건` : "없음"}</span></b>
+    ${notes.length ? `<ul class="mb-list mb-nlist">${notes.map((x) => `<li><b>${esc(hm(x.at))}</b><span>${esc(x.text)}</span></li>`).join("")}</ul>` : `<p class="mb-empty">약속이 성립되거나 바뀌면 카카오톡 알림톡·문자로 알려 드려요</p>`}
+    <div class="mb-notify"><span class="mb-nl">알림 받을 곳 <em>010-****-1234</em></span>
+      <label><input type="checkbox" data-ntf="kakao"${n.kakao ? " checked" : ""}>카카오톡 알림톡</label>
+      <label><input type="checkbox" data-ntf="sms"${n.sms ? " checked" : ""}>문자</label></div>`;
+  box.querySelectorAll("[data-ntf]").forEach((c) => c.onchange = () => { const o = loadNotify(); o[c.dataset.ntf] = c.checked; localStorage.setItem(NOTIFY, JSON.stringify(o)); toast(`알림: ${viaText()}`); });
 }
 
 function renderStore() {
@@ -563,7 +645,7 @@ function renderStore() {
     if (!V.stores.some((s) => s.id === myId) && kv() === "bar") document.querySelectorAll('#storeForm [name="kind"]').forEach((x) => (x.checked = x.value === "술집"));   // 처음 업종 = 고른 보기
     syncKind();
   }
-  syncTarget();
+  syncTarget(); if (!$("#refHourSel").children.length) syncRefHour();
   const me = V.stores.find((s) => s.id === myId);
   const calc = loadCalc();
   const xn = $("#storeXNote");
@@ -575,9 +657,12 @@ function renderStore() {
   const kind = kindOf(me.kind);
   if (!f.contains(document.activeElement)) {
     f.name.value = me.name;
+    const pos = (me.lat && me.lng) ? [me.lat, me.lng] : loadPos()[me.id];
+    f.lat.value = pos ? pos[0] : ""; f.lng.value = pos ? pos[1] : "";
     f.querySelectorAll('[name="kind"]').forEach((x) => (x.checked = x.value === kind));
     syncKind(me.usualClose);
     syncUntil(calc.until);
+    syncRefHour(calc.refHour);
     if (calc.refSales != null) f.refSales.value = calc.refSales;
     if (calc.target) syncTarget(calc.target);
   }
@@ -589,42 +674,67 @@ function renderStore() {
   const wk = loadWeek(), onDay = (wk[date] || []).some((x) => x.id === me.id);
   const dayN = pledgesOn(date, a).length;
   const pledged = tmr ? me.pledged : onDay;
+  const myUntil = (tmr ? me.until : null) || until;
+  // 어젯밤 연장영업 매출 넣기(12-19 사장님) + 연장영업 한 날과 매출 기록 — 처음 쓰는 가게는 비어 있음, 입력은 늘 가능
+  const yday = addDays(ymd(new Date()), -1);
+  const hadY = (loadWeek()[yday] || []).some((x) => x.id === me.id) || (me.pledged && V.night === yday);
+  const recs = loadSales().filter((r) => r.store === me.id || !r.store);
+  const recTable = recs.length ? `<div class="table-scroll"><table class="rec"><thead><tr><th>날짜</th><th>연장 시각</th><th>넣은 매출</th><th>그날 예상치</th><th>차이</th></tr></thead><tbody>${recs.map((r) => {
+      const diff = r.expected != null && r.sales != null ? r.sales - r.expected : null;
+      return `<tr><td>${esc(mdw(r.date))}</td><td>${r.until ? HL(r.until) + "까지" : "-"}</td><td>${man(r.sales)}원</td><td>${r.expected != null ? man(r.expected) + "원" : "-"}</td><td class="${diff == null ? "" : diff >= 0 ? "plus" : "minus"}">${diff == null ? "-" : (diff >= 0 ? "+" : "") + man(diff) + "원"}</td></tr>`;
+    }).join("")}</tbody></table></div>` : `<p class="note">아직 기록 없음 · 연장영업 뒤 매출을 넣으면 여기 쌓이고, 다음 예상 매출 추천에 씁니다</p>`;
   $("#storeResult").hidden = false;
   $("#storeResult").innerHTML = `
     <div class="rhead"><span class="kchip ${kind}">${kind}</span><b>${esc(me.name)}</b><span class="sub">평소 ${HL(e.close)} 마감 · ${esc(a.label)} · ${mdw(date)}${tmr ? " 내일" : ""} 밤</span></div>
     <div class="answer yes">
-      <small>${mdw(date)} 밤 ${HL(e.close)}~${HL(e.until)} 연장 (${tmr ? "전날 15시 예보" : "이번 주 예보(E)"} 기준)</small>
+      <small>${mdw(date)} 밤 ${HL(e.close)}~${HL(e.until)} 연장 (${tmr ? fcLabel(a) : "이번 주 예보(E)"} 기준)</small>
       <div class="until">연장 시간 예상 매출</div>
-      <div class="bignum">약 ${man(e.total)}<span>원 (E)</span></div>
+      <div class="bignum">약 ${man(e.total)}<span>원</span></div>
     </div>
     <div class="hours-list">${hourRows(e)}</div>
-    <p class="calc-note">예상 매출 = 평소 밤 한 시간 매출 ${man(e.refSales)}원 × 그 시간 손님 지수 ÷ 100 · 예상 유동인구 기반 계산(E), 실제와 다를 수 있음</p>
+    <p class="calc-note">예상 매출 = ${e.refHour != null ? `지난밤 ${HL(e.refHour)}~${HL(e.refHour + 1)} 매출 ${man(e.refSales)}원 × (내일 그 시간 예상 손님 지수 ÷ 그때 실측 지수 ${e.refIdx})` : `평소 밤 한 시간 매출 ${man(e.refSales)}원 × 그 시간 예상 손님 지수 ÷ 100`}${e.refPop ? ` · 그때 유동인구 약 ${Number(e.refPop).toLocaleString("ko-KR")}명` : ""}<br>연장영업 뒤 매출을 넣어 기록이 쌓이면 그 기록을 토대로 예상 매출을 추천해 드려요 · 지금은 처음 쓰는 가게 기준</p>
     <div class="how"><b>${mdw(date)} 밤을 이렇게 보는 이유</b>${reasonList(reasonsFor(date, a, tmr))}</div>
     <div class="pledgebox">
-      ${tmr ? pledgeLine(a) : `<div class="pledge ${dayN >= V.min ? "ok" : ""}"><div class="moons" aria-hidden="true">${moons(Math.min(dayN, V.min), V.min)}</div><div><b>${dayN >= V.min ? `${mdw(date)} 밤 ${dayN}곳이 함께 늦게 엽니다` : `${mdw(date)} 함께 연장 ${dayN}/${V.min}곳`}</b><small>그날 전날 21시까지 ${V.min}곳이 모이면 성립 · 행사 날 함께 열기의 동의도 함께 셈</small></div></div>`}
-      <button id="pledgeBtn" type="button" class="${pledged ? "off" : ""}" ${!canExtend && !pledged ? "disabled" : ""}>${pledged ? "연장 동의 취소" : canExtend ? `${tmr ? "내일" : mdw(date)} 연장 (${HL(until)}까지)` : "이 업종은 더 연장하지 않아요"}</button>
-      ${(tmr ? me.pledged && a.pledge.formed : onDay && dayN >= V.min) ? placeBox(`${tmr ? "내일" : mdw(date)} ${HL((tmr ? me.until : null) || until)}까지 (골목 함께 연장)`) : ""}
-      ${pledged ? seatBox(me, (tmr ? me.until : null) || until) : ""}
-      <p class="note">${esc(V.deadline)}까지 ${V.min}곳이 안 모이면 자동 취소 — 혼자 늦게 여는 일은 없어요.${B ? " 여기서 넣은 값은 이 기기에만 남고 제출 배포본은 바뀌지 않아요." : ""}</p>
+      ${tmr ? pledgeLine(a) : `<div class="pledge ${dayN >= V.min ? "ok" : ""}"><div class="moons" aria-hidden="true">${moons(Math.min(dayN, V.min), V.min)}</div><div><b>${dayN >= V.min ? `${mdw(date)} 밤 ${dayN}곳이 함께 늦게 엽니다` : `${mdw(date)} 함께 연장 ${dayN}/${V.min}곳`}</b><small>그날 전날 21시까지 ${V.min}곳이 모이면 성립(모두 ${HL(MIN_UNTIL())}까지) · 행사 날 함께 열기의 동의도 함께 셈</small></div></div>`}
+      ${pledged ? `<div class="pledged-row"><span class="pledged-tag">신청함 · ${HL(myUntil)}까지</span><button id="pledgeBtn" type="button" class="off">취소</button></div><p class="penalty">${PENALTY_TXT}</p>`
+        : `<button id="pledgeBtn" type="button" ${!canExtend ? "disabled" : ""}>${canExtend ? `${tmr ? "내일" : mdw(date)} 연장 신청 (${HL(until)}까지)` : "이 업종은 더 연장하지 않아요"}</button>`}
+      <button type="button" class="naver-go" id="naverGoBtn4" ${pledged ? "" : "disabled"}>네이버 지도 영업시간 바꾸러 가기 ↗</button>
+      ${(tmr ? me.pledged && a.pledge.formed : onDay && dayN >= V.min) ? placeBox(`${tmr ? "내일" : mdw(date)} ${HL(myUntil)}까지 (골목 함께 연장)`) : ""}
+      ${pledged ? seatBox(me, myUntil) : ""}
+      <p class="note">${esc(V.deadline)}까지 ${V.min}곳이 안 모이면 자동 취소 — 혼자 늦게 여는 일은 없어요.</p>
     </div>
-    ${tmr ? `<div class="after">
-      <b>다음 날 아침 — 어젯밤 연장 시간 매출 넣기</b>
-      <div class="row"><span class="money"><input id="salesIn" type="number" min="0" step="10000" value="${me.salesAfter ?? ""}" inputmode="numeric" aria-label="어젯밤 연장 시간 매출"><i>원</i></span><button id="salesBtn" type="button" class="ghost">결과에 넣기</button></div>
-    </div>` : ""}`;
+    <div class="after" id="afterBox">
+      <b>어젯밤 연장영업 매출 넣기</b>
+      <p class="note">${hadY ? `${mdw(yday)} 밤 연장영업 매출을 넣어 주세요` : "어젯밤 연장영업이 없었어요 — 첫 연장 뒤 여기에 넣어요"}</p>
+      <div class="row"><span class="money"><input id="salesIn" type="number" min="0" step="10000" value="${me.salesAfter ?? ""}" inputmode="numeric" aria-label="어젯밤 연장영업 매출"><i>원</i></span><button id="salesBtn" type="button" class="ghost">저장</button></div>
+      <b class="rec-h">연장영업 한 날과 매출</b>
+      ${recTable}
+    </div>`;
   $("#pledgeBtn").onclick = async () => {
     if (tmr) await pledgeTomorrow(me, !me.pledged, until);
     else {
       const w = loadWeek(); const list = (w[date] || []).filter((x) => x.id !== me.id);
       if (!onDay) list.push({ id: me.id, name: me.name, kind, area: a.id, until });
       w[date] = list; localStorage.setItem(WK, JSON.stringify(w));
-      const n = pledgesOn(date, a).length;
-      toast(!onDay ? (n >= V.min ? `${mdw(date)} 밤 ${n}곳 — 함께 연장 성립` : `${mdw(date)} 연장에 동의했어요 (${n}/${V.min}곳)`) : "동의를 취소했어요");
+      const n = pledgesOn(date, a).length, wasFormed = dayN >= V.min, isFormed = n >= V.min;
+      if (wasFormed !== isFormed) noteChange(a.label, mdw(date), wasFormed, isFormed, n);
+      else toast(!onDay ? `${mdw(date)} 연장에 동의했어요 (${n}/${V.min}곳)` : "동의를 취소했어요");
     }
     render();
   };
-  if (pledged) bindSeat(me, (tmr ? me.until : null) || until);
+  $("#naverGoBtn4").onclick = () => { if (pledged) window.open(NAVER_GUIDE.url, "_blank", "noopener"); };
+  if (pledged) bindSeat(me, myUntil);
   const cp = $("#copyPlace"); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText($("#placeText").textContent); toast("문구를 복사했어요 — 스마트플레이스 임시 영업시간 칸에 붙여 넣으세요"); } catch { toast($("#placeText").textContent); } };
-  if (tmr) $("#salesBtn").onclick = async () => { V = await api("/api/sales", { id: me.id, sales: $("#salesIn").value }); toast("결과에 넣었습니다"); render(); };
+  $("#salesBtn").onclick = async () => {
+    const sales = Number($("#salesIn").value);
+    if (!Number.isFinite(sales) || sales < 0 || $("#salesIn").value === "") return toast("매출을 넣어 주세요");
+    const all = loadSales().filter((r) => !(r.date === yday && r.store === me.id));
+    all.unshift({ date: yday, store: me.id, area: a.label, until: myUntil, sales, expected: yday === date ? e.total : null, at: new Date().toISOString() });
+    localStorage.setItem(SALES, JSON.stringify(all.slice(0, 60)));
+    try { V = await api("/api/sales", { id: me.id, sales }); } catch {}
+    $("#salesIn").blur();   // 입력 칸에 초점이 남아 있으면 renderStore 가 다시 안 그림(655줄) → 저장 뒤엔 초점을 빼고 기록 표를 바로 보여 줌
+    toast("저장했어요 — 다음 예상 매출 추천에 씁니다"); render();
+  };
 }
 
 // ── 오른쪽(휴대폰은 아래) 고정 단추: 내일 밤 연장 영업 신청 + 네이버에서 영업시간 바꾸는 법 ──
@@ -635,14 +745,69 @@ function renderApply() {
   const b = $("#applyBtn");
   if (me?.pledged) { b.classList.add("done"); b.querySelector("b").textContent = `신청됨 · 내일 ${HL(me.until || untilOf(me, loadCalc()))}까지`; }
   else { b.classList.remove("done"); b.querySelector("b").textContent = "내일 밤 연장 영업 신청"; }
-  d.textContent = NAVER_GUIDE.desc || `${NAVER_GUIDE.deadline}까지 바꾸면 다음 날 네이버 지도에 연장 영업이 보여요`;
+  const w = $("#applyWarn"); if (w) { w.hidden = !me?.pledged; w.innerHTML = PENALTY_TXT; }
+  const ng = $("#naverGoBtn"); if (ng) ng.disabled = !me?.pledged;   // 신청함 → 네이버 지도 영업시간 단추 켜짐(취소하면 다시 꺼짐)
+  const cx = $("#applyCancel"); if (cx) { cx.hidden = !me?.pledged; cx.onclick = async () => { if (me?.pledged) { await pledgeTomorrow(me, false, me.until); render(); } }; }
+  d.textContent = `${NAVER_GUIDE.desc || `${NAVER_GUIDE.deadline}까지 바꾸면 다음 날 네이버 지도에 연장 영업이 보여요`} · 약속은 5곳 모두 ${HL(MIN_UNTIL())}까지 여는 게 조건(그 뒤는 가게마다)`;
+  renderMyDates(me); renderMySeat(me); renderMyNotes();
+}
+// ── 오른쪽 패널에 계속 보이는 두 칸(12-18 밤, 사장님 말): 내 신청 날짜 · 오늘 밤 좌석 상태 ──
+// 내 신청 날짜 출처 3곳: ① 내일 약속(me.pledged) ② 계산기 날짜 동의(moon.week.v1) ③ 행사 날 함께 열기 동의(moon.events.v1, 가게 이름으로 찾음)
+function myDateRows(me) {
+  if (!me) return [];
+  const a = V.areas.find((x) => x.id === me.area) || curArea();
+  const rows = new Map();   // date → { date, until, n, formed, evs[] }
+  const put = (date, until, n, ev) => {
+    if (!date || date < V.night) return;
+    const r = rows.get(date) || { date, until: null, n: 0, formed: false, evs: [] };
+    if (until && !r.until) r.until = Number(until);
+    r.n = Math.max(r.n, n || 0); r.formed = r.n >= V.min;
+    if (ev && !r.evs.includes(ev)) r.evs.push(ev);
+    rows.set(date, r);
+  };
+  if (me.pledged) put(V.night, me.until || untilOf(me, loadCalc()), a.pledge.count);
+  for (const [date, list] of Object.entries(loadWeek())) { const x = (list || []).find((s) => s.id === me.id); if (x) put(date, x.until, pledgesOn(date, a).length); }
+  try {
+    const st = JSON.parse(localStorage.getItem("moon.events.v1")) || {};
+    for (const [k, list] of Object.entries(st)) {
+      const [eid, date] = k.split("|"); const mine = (list || []).find((s) => s.name === me.name); if (!mine) continue;
+      const ev = EVT.find((e) => e.id === eid);
+      put(date, mine.until, (list || []).length, ev?.name || "행사");
+    }
+  } catch {}
+  return [...rows.values()].sort((p, q) => p.date.localeCompare(q.date));
+}
+function renderMyDates(me) {
+  const box = $("#myDates"); if (!box) return;
+  const rows = myDateRows(me);
+  const head = `<b class="mb-h">내 신청 날짜<span class="mb-n">${rows.length ? `${rows.length}일` : me ? "없음" : "가게 먼저"}</span></b>`;
+  if (!me) { box.innerHTML = `${head}<p class="mb-empty">가게를 넣으면 신청한 날짜가 여기 모여요</p>`; return; }
+  if (!rows.length) { box.innerHTML = `${head}<p class="mb-empty">아직 신청한 날 없음 — 위 단추로 내일 밤부터</p>`; return; }
+  const cancelable = (r) => (r.date === V.night && me.pledged) || (loadWeek()[r.date] || []).some((s) => s.id === me.id);
+  box.innerHTML = head + `<ul class="mb-list">${rows.map((r) => `<li class="${r.formed ? "ok" : ""}"><b>${mdw(r.date)}</b><span>${[r.evs.length ? esc(r.evs.join("·")) : "", r.until ? `${HL(r.until)}까지` : "", r.formed ? `${r.n}곳 성립` : `${r.n}/${V.min}곳`].filter(Boolean).join(" · ")}</span>${cancelable(r) ? `<button type="button" class="mb-x" data-cancel="${r.date}" aria-label="${mdw(r.date)} 신청 취소">취소</button>` : ""}</li>`).join("")}</ul>`;
+  box.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = async () => {
+    const date = b.dataset.cancel;
+    if (date === V.night && me.pledged) await pledgeTomorrow(me, false, me.until);
+    const w = loadWeek(); if ((w[date] || []).some((s) => s.id === me.id)) { w[date] = w[date].filter((s) => s.id !== me.id); localStorage.setItem(WK, JSON.stringify(w)); toast(`${mdw(date)} 신청을 취소했어요`); }
+    render();
+  });
+}
+function renderMySeat(me) {
+  const box = $("#mySeat"); if (!box) return;
+  const head = (s) => `<b class="mb-h">오늘 밤 좌석${s ? `<span class="mb-n">${s}</span>` : ""}</b>`;
+  if (!me) { box.innerHTML = `${head("가게 먼저")}<p class="mb-empty">가게를 넣고 연장을 신청하면 여기서 자리 상황을 알려요</p>`; return; }
+  if (!me.pledged) { box.innerHTML = `${head("신청 없음")}<p class="mb-empty">오늘 밤 연장 신청이 없어요 — 신청하면 여기서 자리 상황을 알려요</p>`; return; }
+  const cur = loadSeats()[me.id], until = me.until || untilOf(me, loadCalc());
+  box.innerHTML = `${head(`${mdw(V.night)} · ${HL(until)}까지`)}
+    <div class="seat-btns mb-btns" role="group" aria-label="지금 자리 상황(패널)">${SEAT_LV.map(([lv, ic, t]) => `<button type="button" data-lv="${lv}" class="${cur?.level === lv ? "on" : ""}" aria-pressed="${cur?.level === lv}">${ic} ${lv}<small>${t}</small></button>`).join("")}</div>
+    <div class="seat-now mb-now">${cur ? `<span class="sn-l">지금 손님 화면</span>${seatBadge(me.id)}` : "아직 안 알렸어요 — 연장 영업 중 한 번 눌러 주세요"}</div>`;
+  bindSeat(me, until, "#mySeat");
 }
 async function applyTomorrow(me) {
   const until = untilOf(me, loadCalc());
   if (!me.pledged) await pledgeTomorrow(me, true, until);
   render();
-  toast("신청됐어요 — 손님 화면에 표시됩니다");
-  if (!navigator.webdriver) window.open(NAVER_GUIDE.url, "_blank", "noopener");
+  toast("신청됐어요 — 아래 '네이버 지도 영업시간 바꾸러 가기'가 켜졌어요");   // 12-19 사장님: 신청과 네이버 이동을 나눔(바로 안 넘어감)
 }
 // 예시 화면(HTML) — 네이버 스마트플레이스 안내 글을 요약해 그린 모형. 실제 화면 그림·로고 아님
 function naverMock() {
@@ -653,7 +818,7 @@ function naverMock() {
   const me = V?.stores?.find((s) => s.id === myId);
   const until = me ? untilOf(me, loadCalc()) : 23;
   const hhmm = (h) => `${String(h % 24).padStart(2, "0")}:00`;
-  return `<div class="nm-phone" aria-label="예시 화면(실제와 다를 수 있음)">
+  return `<div class="nm-phone" aria-label="안내 화면(실제 화면과 다를 수 있음)">
     <div class="nm-bar">휴무일, 영업시간</div>
     <div class="nm-body">
       <b class="nm-h">기본 영업시간</b>
@@ -668,7 +833,7 @@ function naverMock() {
       </div>
       <div class="nm-save">저장하기</div>
     </div>
-    <small class="nm-cap">예시 화면(실제와 다를 수 있음) · 출처: 네이버 스마트플레이스 안내 요약</small>
+    <small class="nm-cap">안내 화면(실제 화면과 다를 수 있음)</small>
   </div>`;
 }
 function initApply() {
@@ -690,8 +855,10 @@ function initApply() {
   $("#howClose").onclick = () => setHow(false);
   if (dim) dim.onclick = () => setHow(false);
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !how.hidden) setHow(false); });
+  const ng = $("#naverGoBtn"); if (ng) ng.onclick = () => { if (!ng.disabled) window.open(NAVER_GUIDE.url, "_blank", "noopener"); };
   $("#applyBtn").onclick = async () => {
     const me = V?.stores?.find((s) => s.id === myId);
+    if (me?.pledged) { toast("이미 신청했어요 — 취소는 아래 '취소' 단추로"); return; }
     if (!me) {
       PENDING_APPLY = true; go("store");
       setTimeout(() => $('#storeForm input[name="name"]')?.focus({ preventScroll: true }), 400);
@@ -714,7 +881,7 @@ function initApply() {
   });
 }
 // 로그인 화면 '이미 쓰는 서비스로 시작(예정)' — 협약 전이라 눌러도 안내만(제안 예정·미협의)
-document.querySelectorAll(".lp-chip").forEach((b) => b.onclick = () => toast("협약 뒤 열려요 — 시연 계정으로 들어가 주세요"));
+document.querySelectorAll(".lp-chip").forEach((b) => b.onclick = () => toast("곧 열려요 — 지금은 사업자등록번호로 로그인해 주세요"));
 // 이웃 가게 초대로 들어왔으면 한 번만 알림
 if (/[?&]ref=/.test(location.search)) { try { if (!sessionStorage.getItem("moon.ref.seen")) { sessionStorage.setItem("moon.ref.seen", "1"); setTimeout(() => toast("이웃 가게 초대로 왔어요"), 600); } } catch {} }
 
@@ -773,13 +940,16 @@ async function makeMap(el, center) {
 
 const centerOf = (id) => CENTERS[id] || CENTER_FALLBACK[id] || [37.5446, 127.0557];
 // 시연용 가상 가게는 좌표가 없으면 상권 가운데 둘레에 놓음(x·y = 예전 그림 지도의 % 자리)
-const storePos = (s) => (s.lat && s.lng ? [s.lat, s.lng] : (() => { const c = centerOf(s.area); return [c[0] + (45 - (s.y ?? 50)) * 0.00004, c[1] + ((s.x ?? 40) - 38) * 0.000055]; })());
+// 가게 자리: seed·가게의 lat/lng → 없으면 칩으로 고른 좌표(moon.pos.v1, 서버판도 같게) → 없으면 x/y(상권 가운데 둘레)
+const POS = "moon.pos.v1";   // { "<storeId>": [lat, lng] }
+const loadPos = () => { try { return JSON.parse(localStorage.getItem(POS)) || {}; } catch { return {}; } };
+const storePos = (s) => (s.lat && s.lng ? [s.lat, s.lng] : loadPos()[s.id] ? loadPos()[s.id] : (() => { const c = centerOf(s.area); return [c[0] + (45 - (s.y ?? 50)) * 0.00004, c[1] + ((s.x ?? 40) - 38) * 0.000055]; })());
 const storeInfo = (s, a) => {
   const close = Number(s.usualClose) || KINDS[kindOf(s.kind)].close, on = a.pledge.formed && s.pledged;
   return `<b>${tagName(s)}</b><span>${kindOf(s.kind)} · 평소 ${HL(close)} 마감</span>`
     + (s.pledged ? `<span class="${on ? "on" : ""}">${on ? `내일 ${HL(s.until || close + 1)}까지 연장영업` : `내일 ${HL(s.until || close + 1)}까지 연장 약속 · ${a.pledge.count}/${V.min}곳 모임`}</span>` : `<span>아직 연장 약속 전</span>`)
     + (s.pledged && seatBadge(s.id) ? `<span>새벽 자리 ${seatBadge(s.id)}</span>` : "")
-    + (s.sample ? `<small>시연용 예시 가게</small>` : "");
+    ;
 };
 
 function renderLit() {
@@ -797,13 +967,13 @@ function renderLit() {
   if (x) {
     const list = (x.stores || []).filter((s) => s.lat && s.lng).sort((p, q) => kvMatch(q.kind) - kvMatch(p.kind));
     $("#mapSide").innerHTML = `
-      <p class="xflag">확장 시연(E) — 가게는 모두 가상, 실제 약속·좌석은 성수 2곳에서 먼저</p>
-      <div class="state on"><span class="lamp"></span>오늘 밤 불 켜짐(시연) · ${esc(x.label)}</div>
-      <div class="kline">${KIND_ORDER.map((k) => `${k} <b>${list.filter((s) => kindOf(s.kind) === k).length}</b>`).join(" · ")}<span>가상 가게 ${list.length}곳이 함께 연장했다고 가정한 화면</span></div>
+      <p class="xflag">확장 골목(E) — 약속·좌석은 성수 2곳에서 먼저</p>
+      <div class="state on"><span class="lamp"></span>오늘 밤 불 켜짐(E) · ${esc(x.label)}</div>
+      <div class="kline">${KIND_ORDER.map((k) => `${k} <b>${list.filter((s) => kindOf(s.kind) === k).length}</b>`).join(" · ")}<span>${list.length}곳이 함께 연장했다고 가정한 화면(E)</span></div>
       <p class="kv-line">${KV_TXT()}</p>
-      <div>${list.map((s) => `<button type="button" class="place${kvMatch(s.kind) ? "" : " other"}" data-x="${esc(s.id)}"><b>${esc(s.name)} · 가상</b>
+      <div>${list.map((s) => `<button type="button" class="place${kvMatch(s.kind) ? "" : " other"}" data-x="${esc(s.id)}"><b>${xName(s)}</b>
         ${xSeat(s)}<span class="ext">연장영업</span><span class="sub">${s.until ? `${HL(s.until)}까지 · ` : ""}${esc(kindOf(s.kind))}</span></button>`).join("") || `<p class="note">가게 자료가 없어요</p>`}</div>
-      <p class="note">빛나는 표시 = 시연용 가상 가게(누르면 정보). 지도 위 다른 가게·장소는 지도 회사가 보여 주는 그대로예요.</p>`;
+      <p class="note">빛나는 표시 = 연장 가게(누르면 정보).<br>지도 위 다른 가게·장소는 지도 회사가 보여 주는 그대로예요.</p>`;
     $("#mapSide").querySelectorAll(".place").forEach((b) => b.onclick = () => { const s = list.find((q) => q.id === b.dataset.x); if (s) MAP?.center([s.lat, s.lng]); });
     drawPins();
     return;
@@ -821,7 +991,7 @@ function renderLit() {
         ${seatBadge(s.id)}${a.pledge.formed ? `<span class="ext">연장영업</span><span class="sub">${HL(s.until || close + 1)}까지 · 평소 ${HL(close)} · ${kindOf(s.kind)}</span>`
                           : `<span class="sub">평소 ${HL(close)} 마감 · ${kindOf(s.kind)} · 약속 ${a.pledge.count}/${V.min}곳</span>`}</button>`;
     }).join("") || `<p class="note">아직 약속한 가게가 없어요</p>`}</div>
-    <p class="note">빛나는 표시 = 내일 함께 늦게 여는 가게(누르면 가게 정보), 흐린 표시 = 약속했지만 아직 ${V.min}곳이 안 모임, '가상' = 시연용 예시. 지도 위 다른 가게·장소는 네이버 지도가 보여 주는 그대로예요. 영업 중 음식점 수 = 서울시 일반·휴게음식점 인허가(성동구).</p>`;
+    <p class="note">빛나는 표시 = 내일 함께 늦게 여는 가게(누르면 가게 정보), 흐린 표시 = 약속했지만 아직 ${V.min}곳이 안 모임.<br>지도 위 다른 가게·장소는 네이버 지도가 보여 주는 그대로예요.</p>`;
   $("#mapSide").querySelectorAll(".place").forEach((b) => b.onclick = () => { const s = V.stores.find((x) => x.id === b.dataset.id); if (s) MAP?.center(storePos(s)); });
   drawPins();
 }
@@ -835,7 +1005,7 @@ function drawPins() {
   }
   // 확장 골목 가상 가게(멀리 떨어진 골목이라 함께 그려도 겹치지 않음)
   for (const x of ALLEYS?.alleys || []) for (const s of (x.stores || []).filter((q) => q.lat && q.lng)) {
-    try { MAP.pin(s.lat, s.lng, kvMatch(s.kind) ? "" : "other", `${esc(s.name)} · 가상${s.until ? ` ~${HL(s.until)}` : ""}`, xStoreInfo(s, x)); } catch {}
+    try { MAP.pin(s.lat, s.lng, kvMatch(s.kind) ? "" : "other", `${xName(s)}${s.until ? ` ~${HL(s.until)}` : ""}`, xStoreInfo(s, x)); } catch {}
   }
 }
 
@@ -865,11 +1035,11 @@ function renderReport() {
       <div class="tiles">${tiles}</div>
       <table class="rt"><thead><tr><th>시간</th><th>전날 예보</th><th>재확인</th><th>실제</th><th class="c">맞음<br><small>전날·재확인</small></th></tr></thead><tbody>${rows}</tbody></table>
       ${salesRows ? `<h3 style="margin-top:18px">가게가 넣은 어젯밤 매출</h3><table><tr><th>가게</th><th>예상</th><th>실제</th></tr>${salesRows}</table>` : ""}
-    </div><div class="acc"><p class="note" style="margin-top:0">실제 = 그 시간 서울시 실시간 인구를 같은 식(평소 = 100)으로 계산. 구간이 같으면 맞음(높음 115↑ · 보통 85~114 · 낮음 85↓). 늘 '평소'라고 하면 붐비는 밤을 미리 잡지 못합니다. 하룻밤(21시~${HL(BAR_END)}) 기록이라 표본이 작아요 — 시범 운영에서 밤마다 쌓아 공개. 서비스에서는 다음 날 10시에 내지만, 본선은 제출 마감 때문에 12-19 04:00 배포본에 넣었습니다.</p></div>`
-    + renderAccuracy(B ? B.fcstAcc : V.fcstAcc);
+    </div><div class="acc"><p class="note" style="margin-top:0">실제 = 그 시간 실제 손님 지수(평소 = 100).<br>구간이 같으면 맞음(높음 115↑ · 보통 85~114 · 낮음 85↓).<br>늘 '평소'라고 하면 붐비는 밤을 미리 잡지 못합니다.<br>채점 결과는 다음 날 아침 10시에 올라와요.</p></div>`;
+  // '서울시 12시간 인구 예측 정확도' 표(renderAccuracy)는 화면에서 뺌(12-18 밤, 사장님 "저 내용 필요없을꺼같은데") — 함수는 둠
 }
 
-// 서울시 12시간 인구 예측 정확도(지수의 재료 정확도) — build-static·서버가 수집 기록으로 계산한 값
+// 서울시 12시간 인구 예측 정확도(지수의 재료 정확도) — build-static·서버가 수집 기록으로 계산한 값(지금은 화면에 안 그림)
 function renderAccuracy(acc) {
   if (!acc) return "";
   const ids = Object.keys(acc.areas);
@@ -887,12 +1057,9 @@ function renderAccuracy(acc) {
 }
 
 function render() {
-  $("#night").innerHTML = `${nw(esc(mdw(V.night) + " 밤"))} · ${nw("내일 밤 예보 " + t5(V.previewAt))} · ${nw("재확인 " + t5(V.madeAt))}`;
-  $("#sample").hidden = !V.sample;
+  $("#night").innerHTML = `${nw(esc(mdw(V.night) + " 밤"))} · ${nw("예보 " + t5(V.madeAt))}`;   // 12-19 사장님: 출처·자료 표기 없이 날짜와 예보 시각만
+  if ($("#sample")) $("#sample").hidden = true;
   if (!REAL.length && V.realStores) loadExtras({ cfg: { areas: V.areas }, realStores: V.realStores }); // 노트북 서버가 화면 자료에 실어 준 경우
-  const nn = B?.baseline?.nightNote || V.nightNote;
-  const src = [V.source, nn, HOL.length ? "공휴일: 관공서의 공휴일에 관한 규정(특일 정보 API로 갱신)" : "", EVT.length ? "행사: 위픽레터·팝가·서울시 안내(사람이 확인해 옮김)" : ""].filter(Boolean).join(" · ");
-  $("#source").innerHTML = esc("자료: " + src).replace(/OA-\d+|\([^()]{1,12}\)/g, (m) => `<span class="nw">${m}</span>`); // 자료 번호·짧은 괄호가 꺾이지 않게
   renderAreaBar(); renderKindView(); renderHero(); renderForecast(); renderLit(); renderCalendar(); renderReport(); renderStore(); renderAds(); renderApply();
 }
 
@@ -923,8 +1090,8 @@ function renderAds() {
         <p class="qh">손님 화면 위쪽 '제휴' 자리에 한 줄로 떠요.</p>
         <label class="q"><span class="qt">한 줄 문구</span><input name="title" required maxlength="40" placeholder="예: 23시까지 야식 메뉴 더" autocomplete="off"></label>
         <fieldset class="q"><legend class="qt">기간</legend>${periodPick("period")}</fieldset>
-        <div class="price-demo">시범 기간 무료 · 이후 예: 1회 1만 원(가상, 정해진 값 아님)</div>
-        <button type="submit" class="btn gold wide">광고 올리기(시연)</button>
+        <div class="price-demo">시범 기간 무료 · 이후 1회 1만 원(E)</div>
+        <button type="submit" class="btn gold wide">광고 올리기</button>
       </form>
       <form class="form adform" id="pkgForm">
         <h3>심야 패키지</h3>
@@ -937,7 +1104,7 @@ function renderAds() {
         </div>
         <label class="q"><span class="qt">몇 시까지 팔까요?</span><select name="until">${untilOpts.map((h) => `<option value="${h}"${h === Math.min(maxU, 24) ? " selected" : ""}>${HL(h)}까지</option>`).join("")}</select></label>
         <fieldset class="q"><legend class="qt">기간</legend>${periodPick("period")}</fieldset>
-        <button type="submit" class="btn gold wide">패키지 올리기(시연)</button>
+        <button type="submit" class="btn gold wide">패키지 올리기</button>
       </form>
     </div>
     <div class="ads-list">
@@ -948,8 +1115,7 @@ function renderAds() {
           <small>${[PERIOD[v.period] || "", v.price != null ? `1인 ${Number(v.price).toLocaleString("ko-KR")}원` : "시범 무료", v.until != null ? `${HL(v.until)}까지` : "", v.max != null ? `하루 최대 ${v.max}개` : ""].filter(Boolean).join(" · ")} · ${hm(v.at)} 올림</small></div>
         <button type="button" class="ghost del" data-del="${esc(id)}" aria-label="${esc(v.title)} 지우기">지우기</button>
       </div>`).join("") : `<p class="note">아직 올린 광고·패키지가 없어요</p>`}
-    </div>
-    <p class="demo-flag">시연용 — 결제·정산 없음. 값은 이 기기에만 남아요.</p>`;
+    </div>`;
   const save = (rec) => {
     const all = loadAds(), id = "ad" + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
     all[id] = { storeId: me.id, storeName: me.name, area: area.id, at: new Date().toISOString(), ...rec };
@@ -960,7 +1126,7 @@ function renderAds() {
     e.preventDefault(); const f = e.target, title = f.title.value.trim();
     if (!title) return toast("한 줄 문구를 넣어 주세요");
     save({ type: "광고", title, desc: "", price: null, until: null, max: null, period: f.period.value === "week" ? "week" : "tonight" });
-    toast("골목 광고를 올렸어요(시연) — 손님 화면 위쪽에 떠요");
+    toast("골목 광고를 올렸어요 — 손님 화면 위쪽에 떠요");
   };
   $("#pkgForm").onsubmit = (e) => {
     e.preventDefault(); const f = e.target, title = f.title.value.trim(), desc = f.desc.value.trim();
@@ -968,7 +1134,7 @@ function renderAds() {
     if (!title || !desc) return toast("상품 이름과 구성을 넣어 주세요");
     if (!Number.isFinite(price) || price < 0) return toast("1인 가격을 넣어 주세요");
     save({ type: "패키지", title, desc, price: Math.round(price), until: Number.isFinite(until) ? until : null, max: Number.isFinite(max) && max > 0 ? max : null, period: f.period.value === "week" ? "week" : "tonight" });
-    toast("심야 패키지를 올렸어요(시연)");
+    toast("심야 패키지를 올렸어요");
   };
   box.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { const all = loadAds(); delete all[b.dataset.del]; localStorage.setItem(ADS, JSON.stringify(all)); renderAds(); toast("지웠어요"); });
 }
@@ -997,25 +1163,27 @@ $("#storeForm").onsubmit = async (e) => {
   try {
     const s = await api("/api/store", data);
     myId = s.id; localStorage.setItem("moon.store", myId);
-    localStorage.setItem(CALC, JSON.stringify({ refSales: Number(data.refSales) || 0, target: data.target, until: Number(data.until) || null }));
+    if (Number(data.lat) && Number(data.lng)) { const pos = loadPos(); pos[myId] = [Number(data.lat), Number(data.lng)]; localStorage.setItem(POS, JSON.stringify(pos)); }
+    localStorage.setItem(CALC, JSON.stringify({ refSales: Number(data.refSales) || 0, refHour: Number(data.refHour) || null, target: data.target, until: Number(data.until) || null }));
     V = await api("/api/state"); render();
     if (PENDING_APPLY) { PENDING_APPLY = false; const me = V.stores.find((x) => x.id === myId); if (me) await applyTomorrow(me); }
     else if (matchMedia("(max-width: 960px)").matches) $("#storeResult").scrollIntoView({ behavior: "smooth" });
   } catch (err) { toast(err.message); }
 };
 $("#reset").onclick = async () => {
-  if (!confirm("시연을 처음 상태(예시 가게 8곳)로 되돌릴까요?")) return;
-  V = await api("/api/reset", {}); myId = null; localStorage.removeItem("moon.store"); localStorage.removeItem(CALC); localStorage.removeItem(WK); localStorage.removeItem(SEATS); localStorage.removeItem(ADS);
-  $("#storeForm").reset(); syncKind(); render();
+  if (!confirm("처음 상태로 되돌릴까요? 넣은 가게·신청·좌석·광고가 지워져요.")) return;
+  V = await api("/api/reset", {}); myId = null; localStorage.removeItem("moon.store"); localStorage.removeItem(CALC); localStorage.removeItem(WK); localStorage.removeItem(SEATS); localStorage.removeItem(ADS); localStorage.removeItem(NOTES); localStorage.removeItem(POS); localStorage.removeItem(SALES);
+  $("#storeForm").reset(); syncKind(); await ensureMyStore(); render();
 };
 addEventListener("storage", (e) => { if (V && (e.key === "moon.events.v1" || e.key === WK)) renderCalendar(); if (V && e.key === SEATS) render(); if (V && e.key === ADS) renderAds(); if (e.key === LOGIN) gate(); });
 document.addEventListener("click", (e) => { if (V && e.target.closest?.("#eventsBox button")) setTimeout(renderCalendar, 50); }); // 행사 동의를 누르면 이번 주 표도 바로
 
-async function tick() { try { V = await api("/api/state"); render(); } catch (e) { console.error(e); } }
+async function tick() { try { V = await api("/api/state"); window.MOON_NIGHT = V.night; await ensureMyStore(); render(); } catch (e) { console.error(e); } }
 await detectMode();
 await loadSide();
 fitBar();
 initApply();
 await tick();
 window.dispatchEvent(new CustomEvent("moon:area", { detail: areaId() }));
+window.dispatchEvent(new CustomEvent("moon:night", { detail: V.night }));   // 행사 구역(events.js): 내일 행사만 동의 가능
 if (!B) setInterval(tick, 5000); // 노트북 서버일 때: 다른 휴대폰에서 누른 약속도 5초 안에 보이게

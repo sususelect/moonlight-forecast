@@ -32,14 +32,18 @@ let open = null;      // 동의 입력을 연 행사 id
 // ── 저장: { "<행사id>|<날짜>": [ {id,name,kind,lat,lng,sample} ] } ──
 function load() { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } }
 function save(st) { localStorage.setItem(LS, JSON.stringify(st)); }
-// 먼저 동의한 가상 가게 4곳(행사 위치 둘레에 흩어 둠) — 내가 한 곳 더하면 5곳
-const SEED_NAMES = [["골목 식당", "식당"], ["모퉁이 카페", "카페"], ["달빛 포차", "술집"], ["연무 와인바", "술집"]];
+// 먼저 동의한 4곳(행사 위치 둘레에 흩어 둠) — 내가 한 곳 더하면 5곳. 12-19 사장님: 실제 가게 이름(seed-stores.json 과 같은 4곳), '가상' 표시 없음
+const SEED_NAMES = [["재즈엑스오버", "술집"], ["게방식당", "식당"], ["우야꼬", "술집"], ["브루잉 세레모니", "카페"]];
 function seedFor(ev) {
   // 서울숲·한강 쪽 행사는 서쪽이 공원·강이라 가게 자리는 동·북쪽(골목)으로 둠
   const off = [[0.0010, 0.0012], [-0.0006, 0.0016], [0.0014, 0.0004], [0.0004, 0.0021]];
-  return SEED_NAMES.map(([n, k], i) => ({ id: `seed-${ev.id}-${i}`, name: `${n} ${String.fromCharCode(65 + i)}`, kind: k,
-    lat: ev.lat + off[i][0], lng: ev.lng + off[i][1], sample: true }));
+  return SEED_NAMES.map(([n, k], i) => ({ id: `seed-${ev.id}-${i}`, name: n, kind: k,
+    lat: ev.lat + off[i][0], lng: ev.lng + off[i][1], sample: false }));
 }
+// 동의 가능 날짜는 내일 하루만(12-19, 사장님) — 앱이 'moon:night'(V.night)로 알려 줌, 없으면 달력 기준 내일
+let NIGHT_ONLY = null;
+window.addEventListener("moon:night", (e) => { NIGHT_ONLY = e.detail || null; render(); });
+const canJoinDay = (d) => d === (NIGHT_ONLY || window.MOON_NIGHT) || d === addDays(ymd(new Date()), 1);
 function list(st, ev, date) {
   const k = `${ev.id}|${date}`;
   if (!st[k]) st[k] = seedFor(ev);
@@ -124,7 +128,7 @@ function render() {
     </div>
     <div class="ev-fhead"><b class="ev-n">${evs.length}개</b>${picked ? `<button type="button" class="ev-reset" data-freset>초기화</button>` : ""}<span>${pick ? `${md(pick)} 밤 · 동의 마감 ${md(addDays(pick, -1))} 21시` : "이 골목엔 다가오는 행사가 아직 없어요"}</span></div>
     ${evs.length ? `<div class="ev-list">${evs.map((ev) => card(ev, list(st, ev, pick))).join("")}</div>` : `<div class="ev-empty"><span class="ev-empty-ic" aria-hidden="true">🔎</span><div><b>${AREA_F ? "이 골목엔 이번 주 해당 행사가 없어요" : "이번 주 해당 행사가 없어요"}</b><p>${picked ? "조건을 줄이거나 '초기화'를 눌러 보세요." : "날짜를 바꾸거나 위에서 다른 골목을 골라 보세요."}</p></div></div>`}
-    <p class="ev-src">${DATA.targetNote ? esc(DATA.targetNote) + " · " : ""}행사 목록: ${esc(DATA.source)} · 확인 ${esc(DATA.checkedAt)}${culture && DATA.cultureSource ? ` · 확장 골목: ${esc(DATA.cultureSource)}` : ""} · 사진은 각 출처 사이트의 대표 이미지(카드에 출처 표기) · 동의 값은 이 기기에만 저장돼요(먼저 동의한 4곳은 가상 가게)</p>`;
+    <p class="ev-src">${DATA.targetNote ? esc(DATA.targetNote) + " · " : ""}행사 목록: ${esc(DATA.source)} · 확인 ${esc(DATA.checkedAt)}${culture && DATA.cultureSource ? ` · 확장 골목: ${esc(DATA.cultureSource)}` : ""} · 사진은 각 출처 사이트의 대표 이미지(카드에 출처 표기)</p>`;
   save(st);
   root.querySelectorAll("[data-day]").forEach((b) => b.onclick = () => { pick = b.dataset.day; open = null; render(); });
   root.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { const s = F[b.dataset.f]; s.has(b.dataset.v) ? s.delete(b.dataset.v) : s.add(b.dataset.v); open = null; render(); });
@@ -192,7 +196,8 @@ function card(ev, shops) {
     <div class="ev-bar" aria-label="동의 ${n}곳 / ${NEED}곳"><i style="width:${Math.min(100, (n / NEED) * 100)}%"></i></div>
     <p class="ev-count">${done ? `<b>${n}곳 동의 — 행사 연계 페이지가 만들어졌어요</b>` : `동의 <b>${n}</b> / ${NEED}곳 · ${NEED - n}곳 더 모이면 성립`}</p>
     <div class="ev-act">
-      ${mine ? `<button type="button" class="btn line sm" data-leave="${ev.id}">동의 취소</button>`
+      ${mine ? `<span class="ev-late">동의함</span> <button type="button" class="btn line sm" data-leave="${ev.id}">동의 취소</button>`
+        : !canJoinDay(pick) ? `<span class="ev-late">다른 날짜 동의는 추후 개발</span>`
         : late ? `<span class="ev-late">동의 마감이 지났어요</span>`
         : `<button type="button" class="btn gold sm" data-join="${ev.id}">이 행사 날 연장 동의</button>`}
       ${done ? `<button type="button" class="btn line sm" data-page="${ev.id}">행사 연계 페이지 보기</button>` : ""}
@@ -231,7 +236,7 @@ function showPage(ev, date, shops, fresh = false, fromLink = false) {
     + `${ev.organizer ? ev.organizer + " 담당자님께,\n\n" : "행사 담당자님께,\n\n"}`
     + `${md(date)} ${ev.name}이(가) 끝난 뒤 들를 수 있도록 근처 가게 ${shops.length}곳이 함께 늦게 열기로 약속했습니다.\n`
     + `관람객 안내(문자·SNS·현장 안내판)에 아래 페이지를 함께 실어 주시면 좋겠습니다.\n\n${link}\n\n`
-    + shops.map((s, i) => `${i + 1}. ${s.name}(${s.kind})${s.sample ? " · 가상" : ""}`).join("\n") + `\n\n달빛예보 드림`;
+    + shops.map((s, i) => `${i + 1}. ${s.name}(${s.kind})`).join("\n") + `\n\n달빛예보 드림`;
   let el = $e("#evPage");
   if (!el) { el = document.createElement("div"); el.id = "evPage"; el.className = "ev-page"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); document.body.append(el); }
   el.innerHTML = `<div class="ev-sheet">
@@ -242,7 +247,7 @@ function showPage(ev, date, shops, fresh = false, fromLink = false) {
     <p class="ev-meta">${esc(ev.place)}${ev.endTime ? ` · ${esc(ev.endTime)}에 끝남` : ""}</p>
     <div class="ev-pg">
       <div id="evMap" class="ev-map" aria-label="동의 가게 지도"></div>
-      <ol class="ev-shops">${shops.map((s) => `<li><b>${esc(s.name)}</b>${s.sample ? " · 가상" : ""}<span>${esc(s.kind)}${s.until ? ` · ${s.until >= 24 ? `새벽 ${s.until - 24}시` : `${s.until}시`}까지` : " · 연장 영업"}</span></li>`).join("")}</ol>
+      <ol class="ev-shops">${shops.map((s) => `<li><b>${esc(s.name)}</b><span>${esc(s.kind)}${s.until ? ` · ${s.until >= 24 ? `새벽 ${s.until - 24}시` : `${s.until}시`}까지` : " · 연장 영업"}</span></li>`).join("")}</ol>
     </div>
     ${fromLink ? "" : `<div class="ev-send">
       <h3>행사 담당자에게 보낼 링크</h3>

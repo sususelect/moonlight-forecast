@@ -1,10 +1,10 @@
 {
-  "note": "시연용 예시 가게(가상, 실제 가게 아님 — 화면에 '가상' 표시). 심사위원이 가게를 하나 더 만들어 '내일 연장'을 누르면 성수동카페거리가 5곳이 되어 약속이 성립하게 4곳을 미리 동의로 둠. 12-18 새 칸: kind(식당·카페·술집) · lastHourSales(평소 마감 전 1시간 매출) · hourCost(한 시간 더 열 때 드는 돈 = 알바·전기·가스). 식당·카페는 23시까지, 술집은 새벽 3시(27)까지 · seat = 새벽 여유좌석 시연 값(여유·조금·만석, 손님용 화면에 '시연 값'으로 보임 — 사장님 화면에서 누르면 그 값이 먼저)",
+  "note": "먼저 신청한 가게 = 서울시 일반·휴게음식점 인허가 자료(real-stores.json)의 실제 가게 이름·업종·좌표를 빌린 예시(가게 동의 전, 전화·주소 없음). 심사위원이 가게를 하나 더 넣어 '내일 연장'을 누르면 성수동카페거리가 5곳이 되어 약속이 성립하게 4곳을 미리 동의로 둠. 칸: kind(식당·카페·술집) · lastHourSales(평소 마감 전 1시간 매출) · hourCost(한 시간 더 열 때 드는 돈) · 식당·카페는 23시까지, 술집은 새벽 3시(27)까지 · seat = 새벽 여유좌석 초기값",
   "stores": [
     {
       "id": "e1",
-      "sample": true,
-      "name": "예시 와인바 A",
+      "sample": false,
+      "name": "재즈엑스오버",
       "kind": "술집",
       "area": "POI068",
       "x": 10,
@@ -15,12 +15,14 @@
       "usualClose": 24,
       "pledged": true,
       "until": 26,
-      "seat": "여유"
+      "seat": "여유",
+      "lat": 37.543406,
+      "lng": 127.057813
     },
     {
       "id": "e2",
-      "sample": true,
-      "name": "예시 파스타 B",
+      "sample": false,
+      "name": "게방식당",
       "kind": "식당",
       "area": "POI068",
       "x": 28,
@@ -31,12 +33,14 @@
       "usualClose": 21,
       "pledged": true,
       "until": 23,
-      "seat": "조금"
+      "seat": "조금",
+      "lat": 37.543407,
+      "lng": 127.05534
     },
     {
       "id": "e3",
-      "sample": true,
-      "name": "예시 이자카야 C",
+      "sample": false,
+      "name": "우야꼬",
       "kind": "술집",
       "area": "POI068",
       "x": 45,
@@ -47,12 +51,14 @@
       "usualClose": 24,
       "pledged": true,
       "until": 26,
-      "seat": "만석"
+      "seat": "만석",
+      "lat": 37.543993,
+      "lng": 127.053731
     },
     {
       "id": "e4",
-      "sample": true,
-      "name": "예시 디저트 D",
+      "sample": false,
+      "name": "브루잉 세레모니",
       "kind": "카페",
       "area": "POI068",
       "x": 16,
@@ -63,12 +69,14 @@
       "usualClose": 21,
       "pledged": true,
       "until": 23,
-      "seat": "여유"
+      "seat": "여유",
+      "lat": 37.543258,
+      "lng": 127.052251
     },
     {
       "id": "e5",
-      "sample": true,
-      "name": "예시 국밥 E",
+      "sample": false,
+      "name": "서산식당",
       "kind": "식당",
       "area": "POI068",
       "x": 56,
@@ -77,12 +85,14 @@
       "costRate": 40,
       "hourCost": 26000,
       "usualClose": 21,
-      "pledged": false
+      "pledged": false,
+      "lat": 37.543663,
+      "lng": 127.057937
     },
     {
       "id": "e6",
-      "sample": true,
-      "name": "예시 호프 F",
+      "sample": false,
+      "name": "경지 혼술바 서울성수점",
       "kind": "술집",
       "area": "POI025",
       "x": 28,
@@ -93,12 +103,14 @@
       "usualClose": 24,
       "pledged": true,
       "until": 26,
-      "seat": "여유"
+      "seat": "여유",
+      "lat": 37.546728,
+      "lng": 127.044075
     },
     {
       "id": "e7",
-      "sample": true,
-      "name": "예시 수제버거 G",
+      "sample": false,
+      "name": "광주식당",
       "kind": "식당",
       "area": "POI025",
       "x": 50,
@@ -109,12 +121,14 @@
       "usualClose": 21,
       "pledged": true,
       "until": 23,
-      "seat": "조금"
+      "seat": "조금",
+      "lat": 37.548631,
+      "lng": 127.050189
     },
     {
       "id": "e8",
-      "sample": true,
-      "name": "예시 카페 H",
+      "sample": false,
+      "name": "뉴믹스커피",
       "kind": "카페",
       "area": "POI025",
       "x": 66,
@@ -123,7 +137,9 @@
       "costRate": 30,
       "hourCost": 20000,
       "usualClose": 21,
-      "pledged": false
+      "pledged": false,
+      "lat": 37.543978,
+      "lng": 127.048379
     }
   ]
 }

@@ -1,7 +1,14 @@
 // node --test test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { guestIndex, adjust, breakeven, pledgeStatus, scorecard, bucket, previewIndex, nightReport, PLEDGE_DEADLINE, hourLabel, nightKey, kindOf } from "./lib/core.mjs";
+import { guestIndex, adjust, breakeven, pledgeStatus, scorecard, bucket, previewIndex, nightReport, PLEDGE_DEADLINE, hourLabel, nightKey, kindOf, scaleSales } from "./lib/core.mjs";
+
+test("처음 쓰는 가게 예상 매출(12-19): 넣은 시간대 매출 × (예상 지수 ÷ 실측 지수), 실측 없으면 100 기준, 100원 단위", () => {
+  assert.equal(scaleSales(150000, 119, 139), 175200);   // 150000 × 139/119 = 175210 → 175200
+  assert.equal(scaleSales(150000, null, 120), 180000);  // 실측 지수 없음 → 100 기준
+  assert.equal(scaleSales(150000, 119, null), null);    // 예상 지수 없음
+  assert.equal(scaleSales("", 119, 120), null);
+});
 import { parseCity, buildForecast, addActual, buildPreview, fromLog, rowToCity, nightHourOf, midnightFix } from "./collect.mjs";
 import { buildBaseline, fromRaw } from "./baseline.mjs";
 
@@ -71,6 +78,16 @@ test("약속: 5곳 이상이면 성립", () => {
   assert.equal(pledgeStatus(s, "A").formed, false);
   assert.equal(pledgeStatus(s, "A").need, 1);
   s[4].pledged = true;
+  assert.equal(pledgeStatus(s, "A").formed, true);
+});
+
+test("약속: 최소 연장 시각(23시) 전에 닫는 가게는 세지 않음 — 5곳 모두 23시까지는 열어야 성립", () => {
+  const s = Array.from({ length: 5 }, (_, i) => ({ area: "A", pledged: true, until: i === 0 ? 22 : 26 }));
+  const p = pledgeStatus(s, "A");
+  assert.equal(p.minUntil, 23);
+  assert.equal(p.count, 4);
+  assert.equal(p.formed, false);
+  s[0].until = 23;
   assert.equal(pledgeStatus(s, "A").formed, true);
 });
 

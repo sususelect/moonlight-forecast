@@ -8,6 +8,9 @@
 const NAVER_MAP_CLIENT_ID = "wvnbyf37za"; // app.js 와 같은 네이버 클라우드 Maps Client ID(ncpKeyId)
 const NIGHT = [18, 19, 20, 21, 22, 23, 24, 25, 26];
 const PLEDGE_MIN = 5;
+// 최소 연장 시각(사장님 12-19): 약속 가게 모두 이 시각까지는 열어야 성립, 그 뒤는 가게마다 다름. bundle cfg.minUntil(서버는 state.minUntil), 없으면 23
+const minUntil = () => Number(SV?.minUntil || B?.cfg?.minUntil) || 23;
+const pledgeOk = (s) => !!s.pledged && (s.until == null || s.until === "" || Number(s.until) >= minUntil());
 const KINDS = { 식당: { maxUntil: 23, close: 21 }, 카페: { maxUntil: 23, close: 21 }, 술집: { maxUntil: 27, close: 24 } };
 const CENTER_FALLBACK = { POI068: [37.5432, 127.0559], POI025: [37.5474, 127.0473] };
 const LS_STATE = "moon.state.v2", LS_SEATS = "moon.seats.v1", LS_AREA = "moon.guest.area";
@@ -49,7 +52,6 @@ const won = (n) => `${Number(n).toLocaleString("ko-KR")}원`;
 let MODE = "static", B = null, SV = null; // SV = 노트북 서버 화면 상태
 let ALLEYS = null, EVT = [];
 let AREAS = [];
-const STAR = "POI076";
 // 주소 ?area=POI076 이 있으면 그 골목이 먼저(사장님 화면 링크), 없으면 이 기기에 기억한 골목
 const URL_AREA = new URLSearchParams(location.search).get("area");
 let AREA = URL_AREA || localStorage.getItem(LS_AREA) || null;
@@ -116,13 +118,12 @@ function buildAreas() {
   const sample = MODE === "server" ? SV.sample : B?.forecast?.sample;
   const live = cfgAreas.map((a) => {
     const mine = stores.filter((s) => s.area === a.id);
-    const pledged = mine.filter((s) => s.pledged);
+    const pledged = mine.filter(pledgeOk); // lib/core.mjs pledgeStatus 와 같은 셈(최소 연장 시각 못 미치는 약속은 안 셈)
     const c = centers[a.id]?.center;
     return {
       id: a.id, label: a.label, short: a.label.replace(/동?카페거리$/, "카페거리"), live: true,
       center: Array.isArray(c) ? c : c ? [c.lat, c.lng] : CENTER_FALLBACK[a.id] || [37.5446, 127.0557],
       hours: liveHours(a.id),
-      srcNote: sample ? "예시 값(실제 수집 전)" : "서울시 실시간 도시데이터 인구 예측을 평소 같은 요일과 견줌(100 = 평소), 지난 시간은 실측",
       allStores: mine,
       pledge: { count: pledged.length, formed: pledged.length >= PLEDGE_MIN },
       extra: null,
@@ -131,12 +132,9 @@ function buildAreas() {
   const exp = (ALLEYS?.alleys || []).filter((x) => !live.some((l) => l.id === x.id)).map((x) => ({
     id: x.id, label: x.label, short: x.short || x.label, live: false, center: x.center || [37.5446, 127.0557],
     hours: Object.fromEntries(NIGHT.filter((h) => x.hours?.[h]?.index != null).map((h) => [h, { index: x.hours[h].index, src: "예보" }])),
-    srcNote: ALLEYS.source ? String(ALLEYS.source).split(" — ")[0] : "확장 시연용 값(E)",
-    method: ALLEYS.method || "",
     allStores: [], pledge: null, extra: x,
   }));
-  // 용리단길(POI076)은 발표 이야기의 첫 골목(불꽃축제 끝난 밤) → 확장 골목 맨 앞에
-  exp.sort((x, y) => (y.id === STAR) - (x.id === STAR));
+  // 확장 골목은 alleys.json 순서 그대로(특정 골목 강조 없음, 12-18 사장님 말)
   AREAS = [...live, ...exp];
 }
 const curArea = () => AREAS.find((a) => a.id === AREA) || AREAS[0];
@@ -162,17 +160,18 @@ function storesOf(a) {
         seat: seatOf(s.id, typeof s.seat === "string" ? s.seat : s.seat?.level), sample: s.sample !== false, status: "open" };
     }).sort(storeOrder);
   }
+  // 사장님 12-19: 골목 약속이 성립(PLEDGE_MIN곳, 모두 최소 연장 시각까지)되기 전에는 연장 가게를 손님 화면에 아예 내지 않음.
+  //   성립되면 그때부터 '연장 확정'(open)으로 보임. 약속 없이 남은 자리만 알린 가게(술집처럼 원래 늦게 여는 곳)는 평소 마감(usual)으로 그대로.
   const out = [];
   a.allStores.forEach((s, i) => {
     const seat = seatOf(s.id, typeof s.seat === "string" ? s.seat : s.seat?.level); // moon.seats.v1 먼저, 없으면 예시 가게 자체 seat
-    if (!s.pledged && !seat) return; // 연장 약속도, 남은 자리 정보도 없는 가게는 손님 화면에 안 냄
+    const on = pledgeOk(s) && a.pledge.formed;
+    if (s.pledged && !on) return; // 약속은 했지만 골목 약속이 아직 성립 전 → 안 냄
+    if (!s.pledged && !seat) return; // 약속도 남은 자리 정보도 없는 가게 → 안 냄
     const kind = kindOf(s.kind), close = Number(s.usualClose) || KINDS[kind].close;
     const pos = s.lat && s.lng ? [s.lat, s.lng] : [a.center[0] + (45 - (s.y ?? 50 - i * 4)) * 0.00004, a.center[1] + ((s.x ?? 30 + i * 6) - 38) * 0.000055];
-    const status = s.pledged ? (a.pledge.formed ? "open" : "pending") : "usual";
-    const until = s.pledged ? Number(s.until) || close + 1 : close;
-    out.push({ id: s.id, name: s.name, kind, lat: pos[0], lng: pos[1], sample: !!s.sample,
-      until, close: status === "open" ? until : close, // close = 확실히 여는 마지막 시각(연장 예정은 평소 마감)
-      status, seat });
+    const until = on ? Number(s.until) || close + 1 : close;
+    out.push({ id: s.id, name: s.name, kind, lat: pos[0], lng: pos[1], sample: !!s.sample, until, close: until, status: on ? "open" : "usual", seat });
   });
   return out.sort(storeOrder);
 }
@@ -191,10 +190,10 @@ function renderChips() {
   const box = $("#gChips");
   box.innerHTML = AREAS.map((a) => {
     const n = storesOf(a).length, lb = lateBusy(a);
-    return `<button type="button" role="radio" class="g-chip${a.id === STAR ? " star" : ""}" data-id="${esc(a.id)}" aria-checked="false" style="--h:${hueOf(a.id)}">
-      <span class="g-chip-top">${a.id === STAR ? `<span aria-hidden="true">🎆</span>` : a.live ? `<i class="g-live" aria-hidden="true"></i>` : ""}<span class="g-chip-tag">${a.id === STAR ? "불꽃 뒤 2차" : a.live ? "실시간" : "시연(E)"}</span></span>
+    return `<button type="button" role="radio" class="g-chip" data-id="${esc(a.id)}" aria-checked="false" style="--h:${hueOf(a.id)}">
+      <span class="g-chip-top">${a.live ? `<i class="g-live" aria-hidden="true"></i><span class="g-chip-tag">실시간</span>` : `<span class="g-chip-tag">오늘 밤</span>`}</span>
       <b>${esc(a.short || a.label)}</b>
-      <small>${n ? `가게 ${n}곳` : "가게 정보 없음"}${lb.key !== "none" ? `, 자정 뒤 ${lb.label}` : ""}</small>
+      <small>${n ? `가게 ${n}곳` : a.live ? "여는 곳 아직 없음" : "가게 정보 없음"}${lb.key !== "none" ? `, 자정 뒤 ${lb.label}` : ""}</small>
     </button>`;
   }).join("");
   box.querySelectorAll(".g-chip").forEach((b) => b.onclick = () => setArea(b.dataset.id));
@@ -209,30 +208,49 @@ function setArea(id) {
   syncChips(); renderAll(true);
 }
 
-// ── 첫 화면: 고른 골목 + 오늘 밤 시간 띠 ──
-function renderHero() {
+// ── 고른 골목 한 줄 요약(골목 칩 바로 밑, 위에 붙어 다님) + 접힌 '오늘 밤 골목 붐빔' 띠 ──
+// 늦게까지 여는 마지막 시각(연장 확정 가게 가운데)과 확정 가게 수
+function latestOf(list) {
+  const open = list.filter((s) => s.status === "open");
+  return { latest: open.reduce((m, s) => Math.max(m, s.until ?? 0), 0), openCount: open.length };
+}
+// 연장 시각 글자: 골목 약속(실시간 골목)이면 "5곳 모두 밤 11시까지 · 일부 새벽 2시까지", 새 골목이면 "새벽 3시까지 열어요"
+function untilText(a, list) {
+  const { latest, openCount } = latestOf(list);
+  if (!latest) return list.length ? "평소 시간까지" : "늦게 여는 곳 아직 없음";
+  if (!a.live || !a.pledge?.formed) return `<b>${esc(untilLabel(latest))}</b>까지 열어요`;
+  const base = minUntil();
+  return `<span class="nw">${openCount}곳 모두 <b>${esc(untilLabel(base))}</b>까지</span>${latest > base ? ` · <span class="nw">일부 <b>${esc(untilLabel(latest))}</b>까지</span>` : ""}`;
+}
+// "성수동카페거리 · 5곳 모두 밤 11시까지 · 일부 새벽 2시까지 / 여는 곳 N · 자리 있는 곳 N · 지금 22:59" + 친구에게 보내기(작은 단추)
+function renderSummary() {
   const a = curArea(), list = storesOf(a);
   const openN = list.filter(openNow).length, seatN = list.filter(hasSeat).length;
-  const latestOpen = list.filter((s) => s.status === "open").reduce((m, s) => Math.max(m, s.until ?? 0), 0);
-  const latestPend = list.filter((s) => s.status === "pending").reduce((m, s) => Math.max(m, s.until ?? 0), 0);
-  const latest = latestOpen || latestPend, pendOnly = !latestOpen && !!latestPend;
-  document.documentElement.style.setProperty("--h", hueOf(a.id));
-  $("#gHero").innerHTML = `
-    <p class="g-hero-name">${esc(a.label)}${a.live ? "" : ` <span class="g-e">확장 시연(E)</span>`}</p>
-    <p class="g-hero-late">${latest ? `<strong>${esc(untilLabel(latest))}</strong>${pendOnly ? "까지 열 예정인 곳이 있어요" : "까지 여는 곳이 있어요"}` : list.length ? "오늘 밤은 평소 시간까지 여는 곳만 있어요" : "아직 늦게까지 연다고 알린 가게가 없어요"}</p>
-    ${pendOnly && a.pledge ? `<p class="g-hero-pend">골목 가게 ${PLEDGE_MIN}곳이 함께 연장하기로 하면 확정돼요. 지금 ${a.pledge.count}곳 모였어요.</p>` : ""}
-    <div class="g-hero-cta">
-      <a class="g-btn" href="#g-stores">갈 수 있는 곳 ${openN}곳 보기</a>
-      <span class="g-hero-seat"><b>${seatN}</b>곳 자리 있음</span>
-    </div>`;
-  $("#gHero").querySelector(".g-hero-name").insertAdjacentHTML("afterend", `<button type="button" class="g-share" id="gShare">친구에게 보내기</button>`);
+  $("#gHero").innerHTML = `<div class="g-sum-in">
+      <div class="g-sum-row">
+        <span class="g-sum-alley">${esc(a.short || a.label)}</span>
+        <span class="g-sum-until">${untilText(a, list)}</span>
+      </div>
+      <div class="g-sum-row">
+        <span>여는 곳 <b>${openN}</b></span>
+        <span class="g-sum-seat">자리 있는 곳 <b>${seatN}</b></span>
+        <span class="g-sum-time">지금 <b>${nowHHMM()}</b></span>
+      </div>
+    </div>
+    <button type="button" class="g-share" id="gShare" aria-label="친구에게 이 골목 보내기" title="친구에게 보내기"><span aria-hidden="true">↗</span></button>`;
   $("#gShare").onclick = () => shareAlley(a);
-  // 시간 띠: 18시~새벽 2시, 막대 높이 = 평소보다 붐비는 정도(E), 금색 = 붐빔, 지금 표시
+}
+function renderHero() {
+  const a = curArea(), list = storesOf(a);
+  document.documentElement.style.setProperty("--h", hueOf(a.id));
+  renderSummary();
+  // 시간 띠(접힌 칸 안): 18시~새벽 2시, 막대 높이 = 평소보다 붐비는 정도(E), 금색 = 붐빔, 지금 표시
   const hs = a.hours, now = nowNightH(), vals = NIGHT.map((h) => hs[h]?.index).filter((v) => v != null);
   const top = Math.max(150, ...vals);
   const nowH = NIGHT.includes(now) ? now : null;
+  const { latest } = latestOf(list);
   $("#gNight").innerHTML = vals.length ? `
-    <div class="g-night-head"><span>오늘 밤 골목 붐빔 <span class="g-e">E</span></span><span class="g-night-key"><i class="high"></i>붐빔 <i class="mid"></i>보통 <i class="low"></i>한산</span></div>
+    <div class="g-night-head"><span>${esc(a.short || a.label)} 시간별 붐빔</span><span class="g-night-key"><i class="high"></i>붐빔 <i class="mid"></i>보통 <i class="low"></i>한산</span></div>
     <div class="g-night-bars" role="img" aria-label="${esc(a.label)} 시간별 붐빔: ${NIGHT.map((h) => `${untilLabel(h)} ${busy(hs[h]?.index).label}`).join(", ")}">
       ${NIGHT.map((h) => { const v = hs[h]?.index, b = busy(v); return `<div class="g-nb${h === nowH ? " now" : ""}${latest && h <= latest && h >= 23 ? " open" : ""}">
         <i class="${b.key}" style="height:${v == null ? 6 : Math.max(10, v / top * 100)}%"></i><span>${h === nowH ? "지금" : shortH(h)}</span></div>`; }).join("")}
@@ -251,14 +269,8 @@ async function shareAlley(a) {
   toast("링크를 복사했어요 — 카톡에 붙여 넣어요");
 }
 
-// 위에 붙어 다니는 작은 띠
-function renderNowBar() {
-  const a = curArea(), list = storesOf(a);
-  $("#gNowBar").innerHTML = `<span class="g-nb-time">지금 <b>${nowHHMM()}</b></span>
-    <span class="g-nb-alley">${esc(a.short || a.label)}</span>
-    <span>여는 곳 <b>${list.filter(openNow).length}</b></span>
-    <span class="g-nb-seat">자리 있는 곳 <b>${list.filter(hasSeat).length}</b></span>`;
-}
+// 1분마다 '지금' 시각·여는 곳 수만 새로 — 요약 줄을 다시 그림
+function renderNowBar() { renderSummary(); }
 
 // ── 지도: 네이버 → (인증 실패면) OpenStreetMap ──
 let MAP = null, NO_NAVER = false, MAP_FOR = null;
@@ -317,12 +329,12 @@ const seatBadge = (s, cls = "") => {
   if (!s.seat) return `<span class="g-seat none ${cls}">자리 정보 없음</span>`;
   const k = SEAT[s.seat.level] || { key: "none", dot: "⚪", word: s.seat.level };
   const old = s.seat.at && Date.now() - new Date(s.seat.at).getTime() > 30 * 60e3;
-  const when = s.seat.at ? `${agoText(s.seat.at)}${old ? ", 오래됨" : " 갱신"}` : s.sample ? "시연 값" : "";
+  const when = s.seat.at ? `${agoText(s.seat.at)}${old ? ", 오래됨" : " 갱신"}` : "";
   return `<span class="g-seat ${k.key}${old ? " old" : ""} ${cls}" title="${s.seat.at ? esc(hhmm(s.seat.at)) + " 갱신" : ""}"><i aria-hidden="true"></i><b>${esc(k.word)}</b>${when ? `<small>${esc(when)}</small>` : ""}</span>`;
 };
 // 술집은 보통 이미 늦게 여는 곳이라 '연장'이 아니라 '늦게 여는 곳'으로 보여 줌(타깃은 평소 21~23시에 닫는 식당)
-const statusWord = (s) => kindOf(s.kind) === "술집" && s.status !== "pending" ? (s.status === "open" ? "이미 늦게 여는 곳" : "평소 마감") : s.status === "open" ? "연장 확정" : s.status === "pending" ? "연장 예정" : "평소 마감";
-const infoHtml = (s, a) => `<b>${esc(s.name)}</b><span>${esc(s.kind)}, ${esc(untilLabel(s.until))}까지${s.status === "pending" ? " 예정" : s.status === "usual" ? "(평소)" : ""}</span>${seatBadge(s)}${s.sample ? `<small>가상(시연용) 가게</small>` : ""}`;
+const statusWord = (s) => kindOf(s.kind) === "술집" ? (s.status === "open" ? "이미 늦게 여는 곳" : "평소 마감") : s.status === "open" ? "오늘 밤 연장 영업" : "평소 마감";
+const infoHtml = (s, a) => `<b>${esc(s.name)}</b><span>${esc(s.kind)}, ${esc(untilLabel(s.until))}까지${s.status === "usual" ? "(평소)" : ""}</span>${seatBadge(s)}`;
 const kindIco = (k) => (k === "술집" ? "🍷" : k === "카페" ? "☕" : "🍜");
 const kindCls = (k) => (k === "술집" ? "bar" : k === "카페" ? "cafe" : "eat");
 
@@ -334,10 +346,11 @@ function focusStore(id, scroll = true) {
 
 function renderList() {
   const a = curArea(), all = storesOf(a), list = all.filter(passFilter);
-  $("#gStoresSub").textContent = all.length ? `자리 있는 곳부터, 늦게까지 여는 순서예요.${a.pledge && !a.pledge.formed && all.some((s) => s.status === "pending") ? ` '연장 예정'은 골목 ${PLEDGE_MIN}곳이 모이면 확정돼요(지금 ${a.pledge.count}곳).` : ""}` : a.label;
+  // 설명 글은 문장 단위로 줄을 바꿈(낱말 중간 줄바꿈 없게)
+  $("#gStoresSub").innerHTML = all.length ? "자리 있는 곳부터, 늦게까지 여는 순서예요." : esc(a.label);
   const afterN = AFTER ? all.filter(passAfter).length : 0;
   $("#gAfterChip").innerHTML = AFTER ? `<div class="g-afterchip" role="status">
-      <span><span aria-hidden="true">🎫</span> <b>${esc(AFTER.name)}</b> 끝난 뒤(${esc(hLabel(AFTER.h))}~) 여는 곳 <b class="n">${afterN}</b>${AFTER.assumed ? ` <small>(끝 시각 미정, 22시로 봄)</small>` : ""}</span>
+      <span><span aria-hidden="true">🎫</span> <b>${esc(AFTER.name)}</b> 끝난 뒤(${esc(hLabel(AFTER.h))}~) <span class="g-afterchip-n">여는 곳 <b class="n">${afterN}</b></span>${AFTER.assumed ? ` <small>(끝 시각 미정, 22시로 봄)</small>` : ""}</span>
       <button type="button" class="g-afterchip-x" data-clear-after aria-label="행사 끝난 뒤 거르기 풀기">✕</button>
     </div>` : "";
   $("#gAfterChip").querySelector("[data-clear-after]")?.addEventListener("click", clearAfter);
@@ -345,13 +358,13 @@ function renderList() {
       <span class="g-k ${kindCls(s.kind)}" aria-hidden="true">${kindIco(s.kind)}</span>
       <span class="g-store-main">
         <b class="g-store-name">${esc(s.name)}</b>
-        <span class="g-store-meta">${esc(s.kind)}, ${esc(statusWord(s))}${s.sample ? ` <em class="g-virt">가상(시연용)</em>` : ""}</span>
+        <span class="g-store-meta">${esc(s.kind)}, ${esc(statusWord(s))}</span>
         ${seatBadge(s)}
         ${AFTER ? `<span class="g-store-after">행사 끝나고 <b>+${esc(durText(lastH(s) - AFTER.h))}</b> 더 열어요</span>` : ""}
       </span>
-      <span class="g-store-until"><strong>${esc(untilLabel(s.until))}</strong><small>${s.status === "pending" ? "까지 예정" : openNow(s) ? "까지" : "영업 끝"}</small></span>
+      <span class="g-store-until"><strong>${esc(untilLabel(s.until))}</strong><small>${openNow(s) ? "까지" : "영업 끝"}</small></span>
     </button><a class="g-naver" href="https://map.naver.com/p/search/${encodeURIComponent(s.name)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.name)} 네이버 지도에서 검색(새 창)">네이버 지도에서 보기 ↗</a></li>`).join("")
-    || `<li class="g-empty">${AFTER && !afterN ? `이 행사 끝난 뒤 여는 가게가 아직 없어요 — 사장님 신청이 모이면 켜져요. <button type="button" class="g-link" data-clear-after2>모든 가게 보기</button>` : all.length ? `조건에 맞는 가게가 없어요. <button type="button" class="g-link" data-reset>전체 보기</button>` : a.live ? "아직 오늘 밤 늦게까지 연다고 알린 가게가 없어요. 위에서 다른 골목을 골라 보세요." : "이 골목 가게 정보를 아직 받지 못했어요. 위에서 다른 골목을 골라 보세요."}</li>`;
+    || `<li class="g-empty">${AFTER && !afterN ? `이 행사 끝난 뒤 여는 가게가 아직 없어요. <button type="button" class="g-link" data-clear-after2>모든 가게 보기</button>` : all.length ? `조건에 맞는 가게가 없어요. <button type="button" class="g-link" data-reset>전체 보기</button>` : a.live ? "아직 오늘 밤 늦게까지 여는 곳이 없어요.<br>위에서 다른 골목을 골라 보세요." : "이 골목 가게 정보를 아직 받지 못했어요.<br>위에서 다른 골목을 골라 보세요."}</li>`;
   $("#gList").querySelectorAll(".g-store").forEach((b) => b.onclick = () => focusStore(b.dataset.id));
   $("#gList").querySelector("[data-reset]")?.addEventListener("click", () => setFilter("all"));
   $("#gList").querySelector("[data-clear-after2]")?.addEventListener("click", clearAfter);
@@ -364,10 +377,10 @@ function applyAfter(key) {
   const ev = EV_REG.get(key); if (!ev) return;
   AFTER = ev;
   if (FILTER !== "all") { FILTER = "all"; $("#gFilters").querySelectorAll("button").forEach((x) => { const on = x.dataset.f === "all"; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); }); }
-  renderList(); drawPins(); fitArea();
+  syncAfterChips(); renderList(); drawPins(); fitArea();
   $("#g-stores").scrollIntoView({ behavior: "smooth", block: "start" });
 }
-function clearAfter() { AFTER = null; renderList(); drawPins(); fitArea(); }
+function clearAfter() { AFTER = null; syncAfterChips(); renderList(); drawPins(); fitArea(); }
 // 오늘 밤 이 골목 행사(늦게 끝나는 순) + 끝 시각(모르면 22시로 봄)
 function tonightEvents(a) {
   const d = tonight();
@@ -375,20 +388,41 @@ function tonightEvents(a) {
     .map((e) => { const h = endH(e); const key = `ev:${e.id || e.name}`; const r = { key, name: e.name, h: h ?? 22, assumed: h == null, e }; EV_REG.set(key, r); return r; })
     .sort((x, y) => y.h - x.h);
 }
+// 확장 골목(alleys.json)의 근처 문화행사 — events.json 에 이미 있는 이름은 빼고, 끝 시각은 몰라 22시로 봄
+function extraEvents(a) {
+  return (a.extra?.events || []).filter((x) => !EVT.some((e) => e.name === x.name))
+    .map((x) => { const r = { key: `x:${x.name}`, name: x.name, h: 22, assumed: true, x }; EV_REG.set(r.key, r); return r; });
+}
+// ② 행사 고르기에 올리는 행사 = 오늘 밤 행사 + 근처 문화행사
+const afterEventsOf = (a) => [...tonightEvents(a), ...extraEvents(a)];
 const afterCount = (a, h) => storesOf(a).filter((s) => lastH(s) > h).length;
-// 첫 화면 아래 '오늘 밤 행사 끝나고' — 3개까지
+const evIcoOf = (r) => (r.e ? EV_ICON[evKind(r.e.kind)] || "📍" : "📍");
+// ② 행사 고르기: 골목 바로 밑, 가로로 넘기는 칩. 첫 칩 '전체(행사 안 봄)' → 행사 거르기 풀기
 function renderAfterSec() {
-  const a = curArea(), evs = tonightEvents(a).slice(0, 3);
-  $("#gAfterSec").hidden = !evs.length;
-  $("#gAfterList").innerHTML = evs.map((r) => {
+  const a = curArea(), evs = afterEventsOf(a), box = $("#gAfterList");
+  $("#gAfterSec").hidden = false;
+  if (!evs.length) { box.innerHTML = `<li class="g-empty g-after-empty">오늘 밤 이 골목 근처에 끝나는 행사가 없어요.<br>아래 가게 목록은 그대로 볼 수 있어요.</li>`; return; }
+  box.innerHTML = `<li><button type="button" class="g-evchip all" data-after-all aria-pressed="false">
+      <span class="g-evchip-top"><span class="g-evchip-ico" aria-hidden="true">🌙</span><span class="g-evchip-end">행사 안 봄</span></span>
+      <b class="g-evchip-name">전체</b>
+      <span class="g-evchip-n">모든 가게 보기</span>
+    </button></li>` + evs.map((r) => {
     const n = afterCount(a, r.h);
-    return `<li><button type="button" class="g-after-row${n ? "" : " zero"}" data-after-key="${esc(r.key)}">
-      <span class="g-after-time"><strong>${esc(hLabel(r.h))}</strong><small>${r.assumed ? "끝(미정)" : "끝"}</small></span>
-      <span class="g-after-name">${esc(r.name)}</span>
-      <span class="g-after-n">${n ? `여는 곳 <b>${n}</b>` : "아직 없음"}</span>
+    return `<li><button type="button" class="g-evchip${n ? "" : " zero"}" data-after-key="${esc(r.key)}" aria-pressed="false">
+      <span class="g-evchip-top"><span class="g-evchip-ico" aria-hidden="true">${evIcoOf(r)}</span><span class="g-evchip-end"><strong>${esc(hLabel(r.h))}</strong> ${r.assumed ? "끝(미정)" : "끝"}</span></span>
+      <b class="g-evchip-name">${esc(r.name)}</b>
+      <span class="g-evchip-n">${n ? `끝나고 여는 곳 <b>${n}</b>` : "끝나고 여는 곳 없음"}</span>
     </button></li>`;
   }).join("");
-  $("#gAfterList").querySelectorAll("[data-after-key]").forEach((b) => b.onclick = () => applyAfter(b.dataset.afterKey));
+  box.querySelectorAll("[data-after-key]").forEach((b) => b.onclick = () => applyAfter(b.dataset.afterKey));
+  box.querySelector("[data-after-all]").onclick = clearAfter;
+  syncAfterChips();
+}
+function syncAfterChips() {
+  $("#gAfterList").querySelectorAll("button").forEach((b) => {
+    const on = AFTER ? b.dataset.afterKey === AFTER.key : b.hasAttribute("data-after-all");
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+  });
 }
 function renderStores(areaChanged) {
   renderList();
@@ -417,50 +451,61 @@ const EV_ICON = { 팝업: "🛍️", 전시: "🖼️", 축제: "🎆", 공연: 
 const endText = (s) => String(s || "").replace(/\(확인 중\)/, "").split(" · ")[0].trim();
 const endH = (e) => { const m = String(e.endTime || "").match(/(\d{1,2}):(\d{2})/); if (!m) return null; const h = Number(m[1]) + Number(m[2]) / 60; return h < 6 ? h + 24 : h; };
 const addDays = (s, n) => { const d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-// 행사 카드 아래: 끝 시각 크게 + '끝나고 여는 가게 N곳' 버튼
-const evEndBlock = (a, r) => {
+// 행사 줄 오른쪽: '끝나고 여는 곳 N' 단추(② 행사 고르기와 같은 거르기)
+const evAfterBtn = (a, r) => {
   if (!r) return "";
   const n = afterCount(a, r.h);
-  return `<span class="g-ev-end"><strong>${esc(hLabel(r.h))}</strong> 끝${r.assumed ? `<small>(끝 시각 미정, 22시로 봄)</small>` : ""}</span>
-    <button type="button" class="g-ev-after${n ? "" : " zero"}" data-after-key="${esc(r.key)}">끝나고 여는 가게 ${n}곳</button>`;
+  return `<button type="button" class="g-ev-after${n ? "" : " zero"}" data-after-key="${esc(r.key)}" aria-label="${esc(r.name)} 끝나고 여는 곳 ${n}곳 보기"><small>끝나고 여는 곳</small><b>${n}</b></button>`;
 };
+// ⑤ 오늘 밤 끝나는 행사: 한 줄씩(아이콘·이름·끝 시각·단추), 장소·안내는 '자세히'를 펼치면
 function renderEvents() {
   const a = curArea(), d = tonight();
-  const on = tonightEvents(a).map((r) => r.e);
+  const on = tonightEvents(a);
   const soon = EVT.filter((e) => e.area === a.id && e.start > d && e.start <= addDays(d, 7));
+  const ico = (e) => EV_ICON[evKind(e.kind)] || "📍";
   const art = (e) => e.img
-    ? `<img class="g-ev-img" src="${esc(e.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'g-ev-art',textContent:'${EV_ICON[evKind(e.kind)] || "📍"}'}))">`
-    : `<div class="g-ev-art" aria-hidden="true">${EV_ICON[evKind(e.kind)] || "📍"}</div>`;
-  const card = (e, upcoming) => {
-    const r = upcoming ? null : EV_REG.get(`ev:${e.id || e.name}`);
-    return `<article class="g-ev">
-      ${art(e)}
-      <div class="g-ev-b">
-        <span class="g-ev-kind">${esc(evKind(e.kind))}</span>
-        <b>${esc(e.name)}</b>
-        ${e.place ? `<span class="g-ev-place">${esc(e.place)}</span>` : ""}
-        ${upcoming ? `<span class="g-ev-time">${Number(e.start.slice(5, 7))}월 ${Number(e.start.slice(8, 10))}일부터</span>` : evEndBlock(a, r)}
-        ${e.url ? `<a class="g-ev-link" href="${esc(e.url)}" target="_blank" rel="noopener">행사 안내 열기</a>` : ""}
-        ${e.imgCredit ? `<small class="g-ev-cr">사진: ${esc(e.imgCredit)}</small>` : ""}
+    ? `<img class="g-ev-img" src="${esc(e.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'g-ev-art',textContent:'${ico(e)}'}))">`
+    : `<span class="g-ev-art" aria-hidden="true">${ico(e)}</span>`;
+  // 행사 한 줄. e = events.json 행사(또는 {name, period}), r = 거르기 열쇠(곧 열릴 행사는 없음)
+  const row = (e, r, { upcoming = false, kind = evKind(e.kind) } = {}) => {
+    const more = [
+      e.place ? `<span class="g-ev-place">장소: ${esc(e.place)}</span>` : "",
+      e.period ? `<span>기간: ${esc(e.period)}</span>` : "",
+      e.time ? `<span>시간: ${esc(e.time)}</span>` : "",
+      e.fee ? `<span>요금: ${esc(e.fee)}</span>` : "",
+      e.sub ? `<span>${esc(e.sub)}</span>` : "",
+      r?.assumed && !upcoming ? `<span>끝 시각이 안 나와 있어 22시로 봐요</span>` : "",
+      e.url ? `<a class="g-ev-link" href="${esc(e.url)}" target="_blank" rel="noopener">행사 안내 열기 ↗</a>` : "",
+      e.imgCredit ? `<small class="g-ev-cr">사진: ${esc(e.imgCredit)}</small>` : "",
+    ].filter(Boolean);
+    return `<li class="g-evrow">
+      <div class="g-evrow-main">
+        ${art(e)}
+        <div class="g-evrow-b">
+          <span class="g-ev-kind">${esc(kind)}</span>
+          <b>${esc(e.name)}</b>
+          ${upcoming ? `<span class="g-ev-time">${Number(e.start.slice(5, 7))}월 ${Number(e.start.slice(8, 10))}일부터</span>` : r ? `<span class="g-ev-end"><strong>${esc(hLabel(r.h))}</strong> ${r.assumed ? "끝(미정)" : "끝"}</span>` : ""}
+        </div>
+        ${upcoming ? "" : evAfterBtn(a, r)}
       </div>
-    </article>`;
+      ${more.length ? `<details class="g-evrow-more"><summary>자세히</summary><div class="g-evrow-detail">${more.join("")}</div></details>` : ""}
+    </li>`;
   };
   let html = on.length
-    ? `<div class="g-rail" role="list">${on.map((e) => `<div role="listitem">${card(e)}</div>`).join("")}</div>`
+    ? `<ul class="g-evrows">${on.map((r) => row(r.e, r)).join("")}</ul>`
     : `<p class="g-empty">오늘 밤 이 골목에서 열리는 행사 정보가 아직 없어요.</p>`;
-  if (soon.length) html += `<h3 class="g-h3">이번 주 곧 열려요</h3><div class="g-rail" role="list">${soon.map((e) => `<div role="listitem">${card(e, true)}</div>`).join("")}</div>`;
-  // 확장 골목: alleys.json 의 근처 문화행사(events.json 에 이미 있는 이름은 빼고)
-  const ex = (a.extra?.events || []).filter((x) => !EVT.some((e) => e.name === x.name));
-  if (ex.length) html += `<h3 class="g-h3">근처 문화행사</h3><div class="g-rail" role="list">${ex.map((e) => {
-    const r = { key: `x:${e.name}`, name: e.name, h: 22, assumed: true }; EV_REG.set(r.key, r);
-    return `<div role="listitem"><article class="g-ev"><div class="g-ev-art" aria-hidden="true">📍</div><div class="g-ev-b"><span class="g-ev-kind">문화행사</span><b>${esc(e.name)}</b>${e.period ? `<span class="g-ev-place">${esc(e.period)}</span>` : ""}${evEndBlock(a, r)}</div></article></div>`;
-  }).join("")}</div>`;
+  if (soon.length) html += `<h3 class="g-h3">이번 주 곧 열려요</h3><ul class="g-evrows">${soon.map((e) => row(e, null, { upcoming: true })).join("")}</ul>`;
+  // 확장 골목: alleys.json 의 근처 문화행사(② 행사 고르기와 같은 열쇠)
+  const ex = extraEvents(a);
+  if (ex.length) html += `<h3 class="g-h3">근처 문화행사</h3><ul class="g-evrows">${ex.map((r) => row(r.x, r, { kind: "문화행사" })).join("")}</ul>`;
   $("#gEvents").innerHTML = html;
   $("#gEvents").querySelectorAll("[data-after-key]").forEach((x) => x.onclick = () => applyAfter(x.dataset.afterKey));
 }
 
-// ── 광고·패키지 ──
-// 사장님이 만든 것(moon.ads.v1) + 기본 예시 패키지(시연용). 모두 가상, 결제 없음
+// ── 가게 소식(광고)·패키지 ──
+// 사장님이 만든 것(moon.ads.v1) + 기본 패키지(더미 값). 화면에는 '시연·가상' 표시를 하지 않음(12-18 사장님 말: 실제 서비스처럼)
+// 설명 글의 \n 은 의미 단위 줄바꿈(<br>)
+const brText = (s) => esc(s).replace(/\n/g, "<br>");
 function dealItems(a) {
   const stores = storesOf(a), n = a.short || a.label;
   const ads = loadAds(a.id, stores).map((v) => {
@@ -475,9 +520,9 @@ function dealItems(a) {
   });
   const pick = (kinds) => { const used = new Set(); return kinds.map((k) => { const s = stores.find((x) => x.kind === k && !used.has(x.id)) || stores.find((x) => !used.has(x.id)); if (s) used.add(s.id); return s; }).filter(Boolean); };
   const demo = [
-    { id: "demo1", icon: "🍝", title: `${n} 공연 뒤 늦은 저녁`, desc: "파스타 한 접시와 디저트 가게 케이크 한 조각을 묶었어요(술 제외).", price: "1인 29,000원", until: 23, period: "오늘 밤만", kinds: ["식당", "카페"] },
-    { id: "demo2", icon: "🍲", title: `${n} 새벽 국밥 코스`, desc: "늦게 여는 가게 두 곳의 식사 메뉴를 묶었어요(술 제외).", price: "2인 39,000원", until: 26, period: "오늘 밤만", kinds: ["식당", "술집"] },
-    { id: "demo3", icon: "🎟️", title: "행사 끝나고 디저트", desc: "근처 행사 입장권을 보여 주면 디저트·무알코올 음료 1,000원을 빼 드려요.", price: "1인 무료 쿠폰", until: null, period: "오늘 밤만", kinds: ["카페"] },
+    { id: "demo1", icon: "🍝", title: `${n} 공연 뒤 늦은 저녁`, desc: "파스타 한 접시와\n디저트 가게 케이크 한 조각을 묶었어요(술 제외).", price: "1인 29,000원", until: 23, period: "오늘 밤만", kinds: ["식당", "카페"] },
+    { id: "demo2", icon: "🍲", title: `${n} 새벽 국밥 코스`, desc: "늦게 여는 가게 두 곳의\n식사 메뉴를 묶었어요(술 제외).", price: "2인 39,000원", until: 26, period: "오늘 밤만", kinds: ["식당", "술집"] },
+    { id: "demo3", icon: "🎟️", title: "행사 끝나고 디저트", desc: "근처 행사 입장권을 보여 주면\n디저트·무알코올 음료 1,000원을 빼 드려요.", price: "1인 무료 쿠폰", until: null, period: "오늘 밤만", kinds: ["카페"] },
   ].map((p) => ({ ...p, owner: false, type: "패키지", stores: pick(p.kinds) }));
   return { ads: ads.filter((x) => x.type === "광고"), packs: [...ads.filter((x) => x.type === "패키지"), ...demo] };
 }
@@ -485,37 +530,23 @@ let DEALS = { ads: [], packs: [] };
 function renderDeals() {
   const a = curArea();
   DEALS = dealItems(a);
-  const adSlot = DEALS.ads.length
-    ? DEALS.ads.map((x) => `<button type="button" class="g-ad" data-deal="${esc(x.id)}" aria-haspopup="dialog">
-        <span class="g-ad-tag"><span class="g-ad-badge">광고</span>제휴 · 사장님 광고</span>
+  // 가게 소식(광고): 사장님 화면에서 만든 것이 있을 때만 보임(없으면 아무것도 안 보임)
+  const adSlot = DEALS.ads.map((x) => `<button type="button" class="g-ad" data-deal="${esc(x.id)}" aria-haspopup="dialog">
+        <span class="g-ad-tag"><span class="g-ad-badge">광고</span>가게 소식</span>
         <b>${esc(x.title)}</b>
-        ${x.desc ? `<span class="g-ad-desc">${esc(x.desc)}</span>` : ""}
-        <span class="g-ad-foot">${esc(x.stores[0]?.name || "")}${x.until ? `, ${esc(untilLabel(x.until))}까지` : ""}${x.price ? `, ${esc(x.price)} <small>(가상)</small>` : ""}</span>
-      </button>`).join("")
-    : `<aside class="g-ad demo" aria-label="광고 자리 예시">
-        <span class="g-ad-tag"><span class="g-ad-badge">광고</span>제휴 자리 · 시연용 예시</span>
-        <b>골목 가게가 오늘 밤 소식을 알리는 자리예요</b>
-        <span class="g-ad-desc">사장님 화면에서 광고를 만들면 이 골목을 보는 손님에게 여기 바로 보여요.</span>
-      </aside>`;
+        ${x.desc ? `<span class="g-ad-desc">${brText(x.desc)}</span>` : ""}
+        <span class="g-ad-foot">${esc(x.stores[0]?.name || "")}${x.until ? `, ${esc(untilLabel(x.until))}까지` : ""}${x.price ? `, ${esc(x.price)}` : ""}</span>
+      </button>`).join("");
+  // 패키지 카드: 이름·구성·가격·몇 시까지·자세히 보기
   const packs = DEALS.packs.map((p) => `<div role="listitem"><button type="button" class="g-pack${p.owner ? " owner" : ""}" data-deal="${esc(p.id)}" aria-haspopup="dialog">
-      <span class="g-pack-top"><span class="g-pack-ico" aria-hidden="true">${p.icon}</span><span class="g-demo-tag">${p.owner ? "사장님 패키지, 가상" : "가상(시연용)"}</span></span>
+      <span class="g-pack-top"><span class="g-pack-ico" aria-hidden="true">${p.icon}</span></span>
       <b>${esc(p.title)}</b>
-      ${p.desc ? `<span class="g-pack-desc">${esc(p.desc)}</span>` : ""}
-      <span class="g-pack-row"><span class="g-price">${p.price ? esc(p.price) : "가격 미정"} <small>(가상)</small></span><span class="g-pack-tag">${p.until ? `${esc(untilLabel(p.until))}까지` : esc(p.period)}</span></span>
+      ${p.desc ? `<span class="g-pack-desc">${brText(p.desc)}</span>` : ""}
+      <span class="g-pack-row"><span class="g-price">${p.price ? esc(p.price) : "가격 미정"}</span><span class="g-pack-tag">${p.until ? `${esc(untilLabel(p.until))}까지` : esc(p.period)}</span></span>
       <span class="g-pack-more">자세히 보기</span>
     </button></div>`).join("");
-  $("#gDeals").innerHTML = `<div class="g-adslot">${adSlot}</div>
-    ${packs ? `<div class="g-rail packs" role="list">${packs}</div>` : `<p class="g-empty">이 골목 패키지가 아직 없어요.</p>`}
-    <div class="g-partners" aria-label="제휴·협약 계획">
-      <p class="g-partners-h">제휴·협약 <span class="g-e">E</span></p>
-      <ul>
-        <li>서울 나이트맵·'오늘밤 서울은?' 지도에 '행사 끝나고 여는 곳' 층 <small>(제안 예정·미협의)</small></li>
-        <li>서울시 골목 행사·달빛야장·전통시장 야간축제 <small>(제안 예정·미협의)</small></li>
-        <li>식자재 플랫폼(식봄·배민상회) <small>(제안 예정·미협의)</small></li>
-        <li>행사 주최 측(홈페이지·현장 QR에 이 화면 링크) <small>(제안 예정·미협의)</small></li>
-      </ul>
-      <p class="g-partners-note">제휴가 늘수록 여는 가게·행사 정보가 늘어요 — 앱 설치 없이 서울시 지도에서 바로 열리는 게 목표</p>
-    </div>`;
+  $("#gDeals").innerHTML = `${adSlot ? `<div class="g-adslot">${adSlot}</div>` : ""}
+    ${packs ? `<div class="g-rail packs" role="list">${packs}</div>` : `<p class="g-empty">이 골목 패키지가 아직 없어요.</p>`}`;
   $("#gDeals").querySelectorAll("[data-deal]").forEach((b) => b.onclick = () => openSheet(b.dataset.deal, b));
 }
 
@@ -526,33 +557,32 @@ function openSheet(dealId, opener) {
   const a = curArea(), p = [...DEALS.ads, ...DEALS.packs].find((x) => x.id === dealId); if (!p) return;
   SHEET_OPENER = opener || null;
   const rows = [
-    ["가격", `${p.price ? esc(p.price) : "가격 미정"} <small>(가상)</small>`],
+    ["가격", p.price ? esc(p.price) : "가격 미정"],
     ["언제까지", `${p.until ? `${esc(untilLabel(p.until))}까지, ` : ""}${esc(p.period)}`],
     p.max ? ["수량", `선착순 ${esc(p.max)}명`] : null,
   ].filter(Boolean);
   const storeRow = (s) => s.missing
     ? `<li class="g-sh-store"><div><b>${esc(s.name)}</b><span class="g-store-meta">지도에 없는 가게예요(이 골목 가게 목록에 없음)</span></div></li>`
     : `<li class="g-sh-store"><span class="g-k ${kindCls(s.kind)}" aria-hidden="true">${kindIco(s.kind)}</span>
-        <div><b>${esc(s.name)}</b><span class="g-store-meta">${esc(s.kind)}, ${esc(untilLabel(s.until))}까지${s.sample ? ` <em class="g-virt">가상(시연용)</em>` : ""}</span>${seatBadge(s)}</div>
+        <div><b>${esc(s.name)}</b><span class="g-store-meta">${esc(s.kind)}, ${esc(untilLabel(s.until))}까지</span>${seatBadge(s)}</div>
         <button type="button" class="g-sh-loc" data-loc="${esc(s.id)}">위치</button></li>`;
   const first = p.stores.find((s) => !s.missing);
   $("#gSheetBody").innerHTML = `
     <div class="g-sh-grip" aria-hidden="true"></div>
     <div class="g-sh-head">
-      <span class="g-demo-tag">${p.type === "광고" ? "광고 · " : ""}${p.owner ? "사장님이 올린 " + esc(p.type) + ", 가상" : "가상(시연용) 패키지"}</span>
+      <span class="g-sh-kind">${p.type === "광고" ? `<span class="g-ad-badge">광고</span> 가게 소식` : `${esc(a.short || a.label)} 패키지`}</span>
       <button type="button" class="g-sh-x" data-close aria-label="닫기">✕</button>
     </div>
     <p class="g-sh-ico" aria-hidden="true">${p.icon}</p>
     <h2 id="gSheetH">${esc(p.title)}</h2>
-    ${p.desc ? `<p class="g-sh-desc">${esc(p.desc)}</p>` : ""}
+    ${p.desc ? `<p class="g-sh-desc">${brText(p.desc)}</p>` : ""}
     <dl class="g-sh-dl">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
     <h3 class="g-h3">참여 가게</h3>
     ${p.stores.length ? `<ul class="g-sh-stores">${p.stores.map(storeRow).join("")}</ul>` : `<p class="g-empty">이 골목에 참여 가게 정보가 아직 없어요.</p>`}
     <div class="g-sh-actions">
-      <button type="button" class="g-btn ghost" data-loc="${esc(first?.id || "")}"${first ? "" : " disabled"}>가게 위치 보기</button>
-      <button type="button" class="g-btn" disabled aria-disabled="true" title="시연용이라 실제 예약·결제는 없어요">예약 (시연용 · 결제 없음)</button>
+      <button type="button" class="g-btn" data-loc="${esc(first?.id || "")}"${first ? "" : " disabled"}>가게 위치 보기</button>
     </div>
-    <p class="g-sh-note">${esc(a.label)} 골목 예시예요. 실제 판매·결제는 없어요.</p>`;
+    <p class="g-sh-note">참여 가게에 가서 이 화면을 보여 주세요.</p>`;
   sheet.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => sheet.close());
   sheet.querySelectorAll("[data-loc]").forEach((b) => b.onclick = () => { const id = b.dataset.loc; if (!id) return; sheet.close(); setTimeout(() => focusStore(id, true), 60); });
   if (first) focusStore(first.id, false); // 뒤의 지도도 그 가게로 옮겨 둠
@@ -569,20 +599,11 @@ sheet.addEventListener("keydown", (e) => {
   if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
 });
 
-function renderFoot() {
-  const a = curArea();
-  $("#gSrcArea").innerHTML = `<b>${esc(a.label)}</b>: ${esc(a.srcNote)}${a.live ? "" : ", 확장 골목은 시연용(E)"}${a.extra?.rain != null && a.extra.rain !== "" ? `, ${typeof a.extra.rain === "number" ? `비 올 확률 ${a.extra.rain}%` : esc(a.extra.rain)}` : ""}. 붐빔은 평소보다 15% 넘게 많으면 '붐빔', 15% 넘게 적으면 '한산'이에요.${a.method ? `<br><span class="g-method">${esc(a.method)}</span>` : ""}`;
-  const parts = [];
-  if (B?.builtAt) parts.push(`자료 묶음 ${B.builtAt}`);
-  if (B?.forecast?.madeAt) parts.push(`예보 ${B.forecast.madeAt}`);
-  if (ALLEYS?.madeAt) parts.push(`확장 골목 ${ALLEYS.madeAt}`);
-  $("#gSrc").textContent = parts.join(", ");
-}
-
+// 자료 출처·계산 설명은 손님 화면에 안 보임(12-19 사장님 말: "실제 사용자 화면인데 자료출처가 왜 나와")
 function renderAll(areaChanged) {
   if (!AREAS.length) return;
   $("#gWhen").textContent = `${mdw(tonight())} 밤`;
-  renderHero(); renderNowBar(); renderAfterSec(); renderStores(areaChanged); renderEvents(); renderDeals(); renderFoot();
+  renderHero(); renderNowBar(); renderAfterSec(); renderStores(areaChanged); renderEvents(); renderDeals();
 }
 
 function setFilter(f) {
@@ -592,12 +613,20 @@ function setFilter(f) {
 }
 $("#gFilters").querySelectorAll("button").forEach((b) => b.onclick = () => setFilter(b.dataset.f));
 
-// 아래 탭: 지금 보이는 구역 표시
+// ④ 지도 크게 보기 / 작게 보기: 칸 높이를 바꾼 뒤 지도에 알리고(resize) 가게가 다 보이게 다시 맞춤
+$("#gMapSize").onclick = () => {
+  const box = $("#gMapBox"), btn = $("#gMapSize"), big = !box.classList.contains("big");
+  box.classList.toggle("big", big); btn.setAttribute("aria-expanded", String(big)); btn.textContent = big ? "지도 작게 보기" : "지도 크게 보기";
+  setTimeout(() => { MAP?.resize?.(); fitArea(); }, 80);
+  if (big) $("#g-map").scrollIntoView({ behavior: "smooth", block: "start" });
+};
+
+// 아래 탭: 지금 보이는 구역 표시(골목 · 행사 · 지도 · 패키지)
 const tabs = [...document.querySelectorAll(".g-tabbar a")];
 const io = new IntersectionObserver((ents) => {
   for (const en of ents) if (en.isIntersecting) tabs.forEach((t) => t.classList.toggle("on", t.dataset.t === en.target.id));
 }, { rootMargin: "-45% 0px -50% 0px" });
-["g-alleys", "g-map", "g-events", "g-deals"].forEach((id) => { const el = document.getElementById(id); if (el) io.observe(el); });
+["g-alleys", "gAfterSec", "g-map", "g-deals"].forEach((id) => { const el = document.getElementById(id); if (el) io.observe(el); });
 
 // 사장님 화면(다른 탭)이 남은 자리·연장 약속·광고를 바꾸면 바로
 addEventListener("storage", (e) => {
