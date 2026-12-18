@@ -63,7 +63,7 @@ function renderMapTab() {
       <div class="step" style="margin-top:12px">③ 당일 15시 재확인 <span class="note">(${t5(V.madeAt)})</span> <span class="tag ${rb.key}">${rb.label}</span></div>
       <div class="big">${rp?.index ?? "-"}<small style="font-size:14px;color:var(--sub)"> ${rp ? rp.hour + "시 최고" : ""}</small></div>
       <div class="hours">${hoursRow(a.forecast)}</div>
-      ${a.lowAt != null ? `<div class="warn">⚠ ${a.lowAt}시부터 '낮음' — 약속한 가게도 ${a.lowAt}시에 닫기를 권합니다</div>` : `<div class="note">재확인 결과 21시 이후 '낮음' 없음 — 약속대로 엽니다</div>`}
+      ${a.lowAt != null ? `<div class="warn">⚠ ${a.lowAt}시부터 '낮음' — 약속한 가게도 ${a.lowAt}시에 닫기를 권합니다 · 지도 앱 임시 영업시간도 고쳐 주세요</div>` : `<div class="note">재확인 결과 21시 이후 '낮음' 없음 — 약속대로 엽니다</div>`}
     </div>`;
   }).join("");
 
@@ -110,8 +110,8 @@ function renderStoreTab() {
   const until = me.be.recommend ? me.be.until : Number(me.usualClose) + 1;
   const re = me.be2;
   const reLine = !re ? "" : re.recommend
-    ? (me.pledged && me.until && re.until < me.until ? `⚠ 재확인: ${re.until}시까지만 남음 → 약속(${me.until}시)보다 일찍 닫기를 권합니다` : `재확인: ${re.until}시까지 열면 남습니다(더 남는 돈 ${won(re.total)})`)
-    : `⚠ 재확인: 연장하면 손해 — ${me.pledged ? "약속을 했다면 평소 시각에 닫기를 권합니다" : "평소대로 닫는 게 낫습니다"}`;
+    ? (me.pledged && me.until && re.until < me.until ? `⚠ 재확인: ${re.until}시까지만 남음 → 약속(${me.until}시)보다 일찍 닫기를 권합니다 · 지도 앱 임시 영업시간도 고쳐 주세요` : `재확인: ${re.until}시까지 열면 남습니다(더 남는 돈 ${won(re.total)})`)
+    : `⚠ 재확인: 연장하면 손해 — ${me.pledged ? "약속을 했다면 평소 시각에 닫고 지도 앱 임시 영업시간도 지워 주세요" : "평소대로 닫는 게 낫습니다"}`;
   $("#storeResult").hidden = false;
   $("#storeResult").innerHTML = `
     <h2>${esc(me.name)} · 내일 밤 본전선 <span class="note">(전날 15시 예보 기준)</span></h2>
@@ -121,6 +121,7 @@ function renderStoreTab() {
     <p class="note">예상 매출 = 평소 밤 매출 × 손님 지수 ÷ 100 · 남는 돈 = 예상 매출 × (1 − 원가율) − 인건비 − 기타</p>
     <h3 style="margin-top:14px">${esc(a.label)} 내일 연장 ${a.pledge.count}/${V.min}곳 ${a.pledge.formed ? '<span class="formed">· 성립</span>' : ""}</h3>
     <button id="pledgeBtn" class="primary ${me.pledged ? "off" : ""}">${me.pledged ? "연장 약속 취소" : `내일 연장 (${until}시까지)`}</button>
+    ${me.pledged && a.pledge.formed ? `<div class="formed" style="margin-top:8px">지도 앱 '임시 영업시간'에 넣을 문구: 내일 ${me.until || until}:00까지(함께 연장)</div>` : ""}
     <p class="note">${V.deadline}까지 ${V.min}곳이 모이지 않으면 자동 취소 — 혼자 늦게 여는 일은 없습니다. 성립하면 그 결과로 내일 밤 발주·근무를 정하세요.</p>
     ${B ? `<p class="note">이 화면에서 넣고 누른 값은 이 기기 브라우저에만 남고, 대회 제출 배포본은 바뀌지 않습니다.</p>` : ""}
     ${reLine ? `<div class="${reLine.startsWith("⚠") ? "warn" : "note"}" style="margin-top:10px">③ 당일 15시 ${esc(reLine)}</div>` : ""}
@@ -158,7 +159,7 @@ function renderReport() {
     return `<div class="panel">
       <h2>${esc(a.label)} · ${V.night.slice(5)} 하룻밤 성적표</h2>
       <div class="verdict">${r.judged ? `실제 기록 ${r.judged}시간 채점` : "아직 실제 기록 없음 — 그날 21~24시 기록이 들어오면 채워집니다"}</div>
-      <table><tr><th>예보</th><th>적중</th><th>'높음' 맞힘</th><th>실제 높음 미리 잡음</th></tr>${sum}</table>
+      <table><tr><th>예보</th><th>적중</th><th>'높음' 맞힘</th><th>실제 높음 잡음</th></tr>${sum}</table>
       <table><tr><th>시간</th><th>전날 예보</th><th>재확인</th><th>실제</th><th>판정(전날/재확인)</th></tr>${rows}</table>
       <p class="note">실제 = 그 시간 실시간 도시데이터 인구를 같은 식(평소 대비)으로 계산. 구간이 같으면 맞음(높음 115↑ · 보통 85~114 · 낮음 85↓). 단순 예보는 늘 '보통'이라 '높음'을 미리 잡지 못합니다.</p>
       <p class="note">하룻밤(21~23시) 기록이라 표본이 작습니다 — 시범 운영에서 밤마다 쌓아 누적 공개. 서비스에서는 다음 날 10시에 내지만, 본선은 제출 마감 때문에 12-19 06:30 배포본에 넣었습니다.</p>
