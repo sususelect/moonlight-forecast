@@ -443,3 +443,4 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .g-hero b { font-size:22px; font-weight:800; letter-spacing:-.02em; text-shadow:0 1px 6px rgba(0,0,0,.5); }
 .g-hero small { position:absolute; right:8px; top:6px; font-size:10px; color:rgba(255,255,255,.75); }
 @media (min-width: 900px) { .g-hero { height:220px; padding:24px 32px; } .g-hero b { font-size:30px; } }
+@media (max-width:640px){ p, li, span { word-break:keep-all; } .g-hero b { font-size:20px; } }

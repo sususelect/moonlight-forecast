@@ -1249,3 +1249,16 @@ details.big-sales > small { display:block; margin-top:4px; }
 /* 12-19 06:1x 사장님: 이미지 중심 — 첫 화면에 밤 골목 사진(Unsplash, Aleksandr Artiushenko) */
 .hero { background:linear-gradient(rgba(29,27,46,.72),rgba(29,27,46,.80)),url(/hero.jpg) center 55%/cover no-repeat, var(--night); }
 .hero::after { content:"사진: Unsplash, Aleksandr Artiushenko"; position:absolute; right:12px; bottom:8px; font-size:11px; color:rgba(244,238,246,.6); }
+/* 06:15 사진 위 글자 잘 보이게 */
+.hero, .hero h1, .hero .sub, .hero .when { color:#fff !important; text-shadow:0 1px 3px rgba(0,0,0,.55); }
+.hero .sub, .hero .when { color:#f1eaf4 !important; }
+.hero .btn.line { color:#fff !important; border-color:rgba(255,255,255,.75) !important; background:rgba(0,0,0,.25); }
+.hero { background:linear-gradient(rgba(20,18,32,.78),rgba(20,18,32,.86)),url(/hero.jpg) center 55%/cover no-repeat, #1d1b2e !important; }
+.hero::after { color:rgba(255,255,255,.75); }
+/* 06:17 모바일 글 줄이기 */
+@media (max-width:640px){
+  .hero .sub, .usual-tip, .note, .g-sec-sub, small.hint, .card p.sub { display:none !important; }
+  .hero h1 { font-size:20px !important; }
+  p, li, .card span { word-break:keep-all; }
+  .usual-close { font-size:14px; line-height:1.5; }
+}

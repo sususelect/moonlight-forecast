@@ -1198,9 +1198,9 @@ function renderMode() {
   bar.querySelectorAll("[data-mode]").forEach((b) => { const on = b.dataset.mode === mode; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
   document.body.dataset.mode = mode;
   const uc = mode === "usual" ? usualClose(a) : null;
-  const stat = mode === "usual" ? `<div class="mode-stat"><b>오늘 권장 ${recN()}곳</b><span>오늘 이미 ${n}곳 신청 · 신청한 가게는 손님 화면 '연장영업 가게 찾기'에 한 곳씩 보여요</span></div>
-    <p class="usual-close">이 골목 평소 마감${uc.parts.length ? " · " + uc.parts.join(" · ") : " · 가게 자료 없음"} — 그 뒤에도 여는 곳 ${uc.late}곳(오늘 밤)</p>
-    <p class="usual-tip">예보 '높음'인 밤은 연장을 권해요 · 보통·낮음이면 이미 늦게 여는 가게 위주로 신청</p>` : "";
+  const stat = mode === "usual" ? `<div class="mode-stat"><b>오늘 권장 ${recN()}곳</b><span>오늘 이미 ${n}곳 신청</span></div>
+    <p class="usual-close">평소 마감${uc.parts.length ? " · " + uc.parts.join(" · ") : " · 자료 없음"}<br>그 뒤에도 여는 곳 ${uc.late}곳</p>
+    <p class="usual-tip">'높음'인 밤 = 연장 추천</p>` : "";
   $("#modeCard").innerHTML = `<div class="mode-head"><b>${M.title}</b><small>${esc(a.label)} · ${mdw(V.night)} 밤 기준</small></div><p>${M.text}</p>${stat}${mode === "event" ? HOST_PLAN + renderBig(a) : ""}`;
   if (mode === "event") bindBig();
 }
