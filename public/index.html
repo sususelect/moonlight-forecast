@@ -122,6 +122,15 @@
           <span class="kv-hint" id="kvHint"></span>
         </div>
       </header>
+      <details class="how-calc" id="howCalc" open>
+        <summary>유동인구는 이렇게 추정해요</summary>
+        <ul>
+          <li><b>재료</b> 서울시 실시간 도시데이터(10분마다 골목 인구·12시간 인구 예측·강수 확률) + 서울 생활인구(서울시·KT, 요일 보정)</li>
+          <li><b>계산</b> 손님 지수 = (내일 h시 예측 ÷ 15시 현재) ÷ (평소 h시 ÷ 평소 15시) × 100 — 비율끼리 견줘 두 자료의 규모 차이를 없앰</li>
+          <li><b>보정</b> 행사 1건당 21·22시 +10(최대 2건) · 강수 확률 60% 이상 −15, 30~59% −5</li>
+          <li><b>읽는 법</b> 높음 115 이상 · 보통 85~114 · 낮음 85 미만 · 전날 15시 예보 뒤 당일 15시에 다시 확인</li>
+        </ul>
+      </details>
       <div id="areaCards" class="areas one"></div>
       <!-- 12-19 02:20 사장님: "연장 가게 지도는 따로 빼지 말고 맨 처음 '내일 밤 시간대별 예보' 안에" → ① 안쪽 맨 아래(id #lit·#maps 그대로, 캡처 스크립트가 씀) -->
       <section class="sub-sec" id="lit">

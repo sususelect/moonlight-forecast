@@ -1236,3 +1236,9 @@ details.big-sales > small { display:block; margin-top:4px; }
   .big-act .btn.gold.sm { flex:1 1 100%; justify-content:center; }
   .big-act .btn.line.sm { flex:1 1 auto; justify-content:center; }
 }
+
+/* 12-19 04:1x 사장님: 유동인구 추정 방식 간략히 */
+.how-calc { margin:0 0 16px; padding:10px 14px; border:1px solid var(--line, #ddd); border-radius:10px; background:rgba(255,255,255,.04); font-size:13px; line-height:1.55; }
+.how-calc > summary { cursor:pointer; font-weight:700; color:var(--ink); min-height:32px; display:flex; align-items:center; }
+.how-calc ul { margin:6px 0 2px; padding-left:18px; color:var(--mute); }
+.how-calc li b { color:var(--ink); margin-right:6px; }
