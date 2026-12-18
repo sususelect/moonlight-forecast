@@ -480,7 +480,7 @@ const statusWord = () => "오늘 밤 연장 영업";
 const infoHtml = (s) => `<b>${esc(s.name)}</b><span>${esc(s.kind)}, 오늘 밤 ${esc(untilLabel(s.until))}까지</span>${seatBadge(s)}`;
 const kindIco = (k) => (k === "술집" ? "🍷" : k === "카페" ? "☕" : "🍜");
 const kindCls = (k) => (k === "술집" ? "bar" : k === "카페" ? "cafe" : "eat");
-const naverLink = (s) => `<a class="g-naver" href="https://map.naver.com/p/search/${encodeURIComponent(s.name)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.name)} 네이버 지도에서 검색(새 창)">네이버 지도에서 보기 ↗</a>`;
+const naverLink = (s) => `<a class="g-naver" href="https://map.naver.com/p/search/${encodeURIComponent(s.name)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.name)} 네이버 지도에서 길찾기(새 창)">길찾기 ↗</a>`;
 // 가게 카드 한 장(①·② 공용). alley=true 면 골목 이름을 같이, pool = 옆집 안내에 쓸 같은 골목 가게들
 function storeCard(s, { pool = [], alley = false, after = null, checked = false } = {}) {
   // ②: 자리 상태를 마지막으로 확인한 시각
@@ -610,7 +610,7 @@ function renderEvents() {
     </li>`;
   };
   let html = on.length
-    ? `<ul class="g-evrows">${on.map((r) => row(r.e, r)).join("")}</ul>`
+    ? `<ul class="g-evrows">${on.slice(0, 4).map((r) => row(r.e, r)).join("")}</ul>${on.length > 4 ? `<details class="g-evmore"><summary>행사 ${on.length - 4}개 더 보기</summary><ul class="g-evrows">${on.slice(4).map((r) => row(r.e, r)).join("")}</ul></details>` : ""}`
     : `<p class="g-empty">오늘 밤 이 골목에서 열리는 행사 정보가 아직 없어요.</p>`;
   if (soon.length) html += `<h3 class="g-h3">이번 주 곧 열려요</h3><ul class="g-evrows">${soon.map((e) => row(e, null, { upcoming: true })).join("")}</ul>`;
   $("#gEvents").innerHTML = html;

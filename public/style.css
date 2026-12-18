@@ -1159,3 +1159,66 @@ table.rec td:first-child, table.rec td:nth-child(2) { white-space:nowrap; }   /*
 .pa-note { font-size:12px; color:var(--faint); }
 .ad-prio { margin-top:-6px; } .ad-prio b { color:var(--ink); }
 @media (max-width: 760px) { .pa-grid { grid-template-columns:1fr; } }   /* 카드 글의 <br>은 휴대폰에서도 유지(의미 단위 줄바꿈·글자 붙음 방지) */
+
+/* 행사 밤 탭 한눈에(12-19 03:30): 보는 사람 = 영업 중 휴대폰으로 잠깐 보는 골목 식당 사장님.
+   맨 위 '우리 골목 N/5곳 · 신청하면 몇 곳째' 큰 숫자 → 끝 시각·인원 → 약속 단추. 설명·계산식·주최 측 계획은 접음 */
+.modebar .mode-desc { display:none; }
+.modebar .wrap { gap:10px; }
+.mode-card { gap:10px; }
+.mode-card > p { font-size:14px; color:#d6cbdc; }
+.host-plan { gap:0; padding:0 16px; }
+.host-plan > summary { cursor:pointer; list-style:none; min-height:44px; display:flex; align-items:center; gap:6px; color:#e6dde9; }
+.host-plan > summary::-webkit-details-marker { display:none; }
+.host-plan > summary::before { content:"▸"; color:#b7a9bf; transition:transform .15s; }
+.host-plan[open] > summary::before { transform:rotate(90deg); }
+.host-plan[open] { padding-bottom:12px; }
+.host-plan[open] dl { margin-top:4px; }
+.big-list { grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:14px; }
+.big-key span { flex-wrap:wrap; }
+.big-key-src { font-size:12.5px; color:var(--faint); }
+.host-plan > summary { display:block; padding:11px 0; min-height:0; line-height:1.4; }
+.host-plan > summary::before { margin-right:6px; display:inline-block; }
+.big-card { padding:18px 20px; gap:10px; border-radius:16px; align-content:start; }
+.big-top b { font-size:18px; }
+.big-st { font-size:12.5px; }
+.big-me { display:grid; grid-template-columns:1fr auto; align-items:center; gap:2px 12px; padding:12px 14px; border-radius:12px; background:#f6f3f8; border:1px solid var(--line); }
+.big-me.ok { background:#fff8e8; border-color:#eacb8a; }
+.big-me-al { font-size:14px; font-weight:700; color:var(--mute); }
+.big-me-n { grid-row:span 2; font-size:40px; font-weight:800; letter-spacing:-.04em; line-height:1; color:var(--lamp-d); font-variant-numeric:tabular-nums; }
+.big-me-n small { font-size:18px; color:var(--mute); margin-left:2px; }
+.big-me-t { font-size:17px; font-weight:700; color:var(--ink); }
+.big-me-t b { color:var(--lamp-d); }
+.big-key { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:15px; color:var(--mute); }
+.big-key span { display:inline-flex; align-items:center; gap:6px; }
+.big-key i { font-style:normal; }
+.big-key b { color:var(--ink); font-size:17px; font-weight:800; }
+.big-info { font-size:13px; }
+.big-n { font-size:14px; }
+.big-alleys li { font-size:14px; padding:8px 12px; }
+.big-alleys .al-names { grid-column:1 / -1; font-size:12.5px; color:var(--faint); line-height:1.45; }
+details.big-sales > summary { cursor:pointer; list-style:none; font-size:14px; color:var(--mute); display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; }
+details.big-sales > summary::-webkit-details-marker { display:none; }
+details.big-sales > summary::after { content:"계산 근거 ▾"; font-size:12px; color:var(--faint); text-decoration:underline; text-underline-offset:3px; }
+details.big-sales[open] > summary::after { content:"접기 ▴"; }
+details.big-sales > small { display:block; margin-top:4px; }
+.big-sales b { font-size:17px; }
+.big-sales-wait { font-size:13px; color:var(--faint); }
+.big-act { gap:10px; }
+.big-act .btn.gold.sm { font-size:16px; padding:12px 22px; min-height:48px; }
+.big-act .btn.line.sm { font-size:14px; min-height:44px; }
+.big-act .pledged-tag.sm { font-size:15px; padding:8px 14px; }
+.big-act .mb-x { min-height:36px; font-size:13px; padding:0 14px; }
+.big-more { margin-top:2px; }
+.big-more > summary { cursor:pointer; list-style:none; min-height:44px; display:inline-flex; align-items:center; gap:6px; padding:0 16px; border-radius:999px; border:1px solid #5a4b66; color:#e6dde9; font-size:14px; font-weight:700; }
+.big-more > summary::-webkit-details-marker { display:none; }
+.big-more > summary::before { content:"▸"; color:#b7a9bf; }
+.big-more[open] > summary::before { content:"▾"; }
+.big-more > .big-list { margin-top:12px; }
+@media (max-width: 760px) {
+  .big-list { grid-template-columns:1fr; }
+  .big-card { padding:16px; }
+  .big-me-n { font-size:36px; }
+  .big-me-t { font-size:16px; }
+  .big-act .btn.gold.sm { flex:1 1 100%; justify-content:center; }
+  .big-act .btn.line.sm { flex:1 1 auto; justify-content:center; }
+}

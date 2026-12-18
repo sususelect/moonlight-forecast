@@ -355,6 +355,48 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
   .g-mapbox.big { height:420px; }
   .g-night-bars { height:74px; }
 }
+/* ① 한눈에(12-19 03:30): 보는 사람 = 행사 막 끝나고 걸으며 휴대폰으로 보는 2030 관람객.
+   첫 화면에 가게 카드(이름·마감 시각·자리·길찾기)가 보이게 순서를 바꿈 — 골목 → 요약 → 지금 갈 수 있는 곳 → 행사로 거르기 → 지도(작게) → 다가오는 큰 행사 → 오늘 끝나는 행사.
+   .g-pane-body 는 display:contents 라 .g-pane(세로 flex) 안에서 order 로 순서만 바꿈(HTML·선택자 그대로) */
+.g-pane > .g-noformed { order:0; }
+#gEventBody > .g-alleys { order:1; }
+#gEventBody > .g-sum { order:2; }
+#gEventBody > #g-stores { order:3; }
+#gEventBody > .g-aftersec { order:4; }
+#gEventBody > #g-map { order:5; }
+#gEventBody > .g-alleymore { order:6; }
+#gPaneEvent > #gBig { order:7; padding-top:22px; }
+#gEventBody > #g-events { order:8; }
+#gEventBody > .g-promo-wrap { order:9; }
+#gPaneEvent > #gExtSec { order:10; }
+.g-alleys { padding-top:10px; padding-bottom:10px; }
+.g-alleys-head { margin-bottom:6px; }
+.g-alleys .g-h2 { margin-bottom:8px; }
+.g-chip { min-height:0; width:auto; min-width:138px; padding:9px 14px; }
+.g-chip.on { padding:8px 13px; }
+#g-stores { padding-top:16px; }
+.g-sli .g-store { padding:14px 14px 52px; }
+.g-store-name { font-size:18px; }
+.g-store-until strong { font-size:24px; }
+.g-seat { font-size:14px; padding:4px 12px 4px 9px; }
+.g-seat b { font-size:15px; }
+.g-naver { left:70px; bottom:10px; min-height:36px; padding:0 14px; border-radius:999px; border:1px solid var(--line2); background:var(--paper); color:var(--ink); font-weight:700; font-size:14px; text-decoration:none; }
+.g-naver:hover { border-color:var(--lamp); background:var(--lamp-soft); }
+.g-aftersec { padding-top:16px; }
+.g-evchip { min-height:88px; }
+.g-mapbox { height:150px; }
+.g-evrow { padding:8px 12px; }
+.g-evrow-more summary { min-height:28px; }
+.g-evmore { margin-top:8px; }
+.g-evmore > summary { cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 14px; border-radius:999px; border:1px solid var(--line2); font-size:14px; font-weight:700; color:var(--mute); }
+.g-evmore > summary::-webkit-details-marker { display:none; }
+.g-evmore > summary::before { content:"▸"; color:var(--faint); }
+.g-evmore[open] > summary::before { content:"▾"; }
+.g-evmore > .g-evrows { margin-top:8px; }
+@media (min-width: 900px) {
+  .g-mapbox { height:220px; }
+  .g-list { grid-template-columns:1fr 1fr; }
+}
 @media (max-width: 360px) {
   .g-store-until strong { font-size:19px; }
   .g-chip { width:126px; }

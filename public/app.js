@@ -885,7 +885,7 @@ function renderExtend() {
   } else {
     btn.hidden = false; btn.disabled = !opts.length; nv.disabled = true; seat.innerHTML = "";
     btn.textContent = opts.length ? `${HL(pick())}까지 연장 신청` : "이 업종은 더 연장하지 않아요";
-    st.innerHTML = `아직 신청 없음 · ${esc(a.label)} 오늘 ${a.pledge.count}/${V.min}곳 신청 · 신청하면 손님 화면 '연장영업 가게 찾기'에 바로 보여요<br>전날 21시까지는 취소·변경 자유(위약금 없음)`;
+    st.innerHTML = `아직 신청 없음 · ${esc(a.label)} 오늘 ${a.pledge.count}/${V.min}곳 신청 · 신청하면 손님 화면 '연장영업 가게 찾기'에 바로 보여요<br>전날 21시까지는 취소·변경 자유(돈 물림 없음)`;
     btn.onclick = async () => {
       const h = pick(); saveCalcUntil(h);
       try { await pledgeTomorrow(me, true, h); } catch (err) { toast(err.message); return; }
@@ -1158,7 +1158,7 @@ const loadBigP = () => { try { const o = JSON.parse(localStorage.getItem(BIGP));
 const myArea = () => { const me = V?.stores?.find((s) => s.id === myId); return (me && V.areas.find((x) => x.id === me.area)) || curArea(); };
 const isHigh = (a) => (nightPeak(mainFc(a))?.index ?? 0) >= 115;
 const MODES = {
-  event: { title: "① 행사 밤 — 같은 골목 5곳 약속", text: "행사가 끝난 인파를 약속한 골목으로 잇습니다.<br>같은 골목 5곳 이상이 약속하면 '성립' — 주최 측·구청이 관람객에게 안내할 골목 단위가 되고, 안내 페이지·QR은 자동으로 만들어 드려요(주최 측 안내는 제안 예정·미협의)." },
+  event: { title: "① 행사 밤 — 같은 골목 5곳 약속", text: "같은 골목 5곳이 약속하면 '성립' — 행사 끝난 관람객에게 안내되는 골목이 돼요." },
   usual: { title: "② 평상시 — 당번 약국", text: "평상시는 당번 약국처럼 —<br>연장 신청한 가게를 손님 화면에 한 곳씩 보여 줘 남는 수요를 몰아줘요. 1곳이어도 신청할 수 있어요." },
 };
 const curMode = () => { const s = loadMode(); return s && s.night === V.night && MODES[s.mode] ? s.mode : "event"; };
@@ -1177,15 +1177,15 @@ function usualClose(a) {
 }
 const DEMO_BIG = ["hangang-xmas-market-2026", "creative-x-seongsu-2027"];   // 시연 기본 행사(둘 다 늘 보임)
 // 01:55 사장님: 행사 밤 탭 위쪽 공통 칸 — "이 행사 주최 측과 어떻게 할 것인가"(모두 제안 예정·미협의)
-const HOST_PLAN = `<div class="host-plan" id="hostPlan">
-  <b class="hp-h">이 행사 주최 측과 어떻게 할 것인가 <small>(제안 예정·미협의)</small></b>
+const HOST_PLAN = `<details class="host-plan" id="hostPlan">
+  <summary class="hp-h">이 행사 주최 측과 어떻게 할 것인가 <small>(제안 예정·미협의)</small></summary>
   <dl>
     <dt>주최 측에 주는 것</dt><dd>성립한 골목의 안내 페이지·QR(주최 측·구청 이름으로 나가게 가능)<br>행사 뒤 골목 유입·혼잡 분산 성과 보고</dd>
     <dt>주최 측에 부탁하는 것</dt><dd>행사 공식 안내·출구 안내에 "끝나고 갈 골목" QR 싣기</dd>
     <dt>일정</dt><dd>행사 2주 전 예보 시작 → 전날 21시 약속 마감(그때까지 취소·변경 자유) → 당일 안내 페이지 실시간 상태</dd>
     <dt>상태</dt><dd>제안 예정·미협의 — 첫 제안 대상: 주최가 서울시·성동구인 크리스마스 마켓·크리에이티브×성수</dd>
   </dl>
-</div>`;
+</details>`;
 function renderMode() {
   const bar = $("#modeBar"); if (!bar || !V) return;
   const mode = curMode(), a = myArea(), n = a.pledge.count, M = MODES[mode];
@@ -1240,21 +1240,24 @@ function renderBig(a) {
   const evs = (BIG?.events || []).filter((e) => e && e.id && e.name && (e.area === a.id || e.area === "other" || DEMO_BIG.includes(e.id)))
     .sort((p, q) => (DEMO_BIG.includes(q.id) - DEMO_BIG.includes(p.id)) || String(p.start || "").localeCompare(String(q.start || "")));
   if (!evs.length) return `<p class="big-none">예정 대형 행사 없음</p>`;
-  return `<div class="big-list">${evs.map((e) => {
+  const card = (e) => {
     const mine = bigMine(e, me), n = bigCount(e), st = alleyStats(e), formed = st.some((x) => x.formed), dl = bigDeadline(e), late = dl && Date.now() >= dl.getTime();
     const s = bigSales(e, me);
+    const myRow = me ? st.find((x) => x.id === me.area) : null;
+    const hero = myRow ? `<p class="big-me${myRow.formed ? " ok" : ""}"><span class="big-me-al">우리 골목 · ${esc(myRow.label)}</span><b class="big-me-n">${myRow.n}<small>/${V.min}곳</small></b><span class="big-me-t">${mine ? (myRow.formed ? "약속함 · 성립" : `약속함 · ${V.min - myRow.n}곳 더 모이면 성립`) : `신청하면 <b>${myRow.n + 1}곳째</b>${myRow.n + 1 >= V.min ? (myRow.formed ? "" : " → 성립") : ` · ${V.min - myRow.n - 1}곳 더 필요`}`}</span></p>` : "";
     const alleyRows = st.map((x) => `<li class="${x.formed ? "ok" : ""}"><b>${esc(x.label)}</b><span class="al-n">${x.n}/${V.min}곳${x.formed ? ` <em class="big-ok">성립</em>` : ` · ${V.min - x.n}곳 더 모이면 성립`}${x.mine ? " · 내 가게 포함" : ""}</span>${x.formed && x.names.length ? `<small class="al-names">${x.names.map(esc).join(" · ")}</small>` : ""}</li>`).join("");
     return `<article class="big-card${mine ? " mine" : ""}${formed ? " formed" : ""}" data-big="${esc(e.id)}">
       <div class="big-top"><b>${esc(String(e.name).replace(/\s*\([^)]*예시[^)]*\)/, ""))}</b>${e.area === "other" ? `<span class="big-st">다른 골목 콜라보</span>` : e.status ? `<span class="big-st">${esc(String(e.status).split(" — ")[0].replace(/\(E\)/g, "(예정)").replace("예정(예정)", "예정"))}</span>` : ""}</div>
+      ${hero}
+      <p class="big-key"><span><i aria-hidden="true">🕘</i>${e.endTime ? `<b>${esc(e.endTime)}</b> 끝` : "끝 시각 미정"}</span><span><i aria-hidden="true">👥</i>${(() => { const t = peopleTxt(e.visitors), k = t.indexOf("("); return k > 0 ? `<b>${esc(t.slice(0, k).trim())}</b><small class="big-key-src">${esc(t.slice(k))}</small>` : `<b>${esc(t)}</b>`; })()}</span></p>
       <ul class="big-info">
-        <li><i aria-hidden="true">🗓️</i><span>${esc(bigDates(e))}${e.endTime ? ` · ${esc(e.endTime)} 끝` : ""}${isYmd(e.start) ? "" : ` <small class="big-tbd">· 날짜 확정 뒤 알림</small>`}</span></li>
+        <li><i aria-hidden="true">🗓️</i><span>${esc(bigDates(e))}${isYmd(e.start) ? "" : ` <small class="big-tbd">· 날짜 확정 뒤 알림</small>`}</span></li>
         <li><i aria-hidden="true">📍</i><span>${esc(e.place || "")}${e.areaLabel ? ` · ${esc(e.areaLabel)}` : ""}</span></li>
-        <li><i aria-hidden="true">👥</i><span>예상 인파 ${esc(peopleTxt(e.visitors))}</span></li>
       </ul>
       <div class="big-bar" aria-label="약속 ${n}/${V.min}곳"><i style="width:${Math.min(100, (n / V.min) * 100)}%"></i></div>
       <p class="big-n">끝나고 갈 골목 <b>${st.filter((x) => x.formed).length}/${st.length}곳 성립</b>${formed ? ` <em class="big-ok">— 주최 측·구청 안내 가능</em>` : ""}</p>
       <ul class="big-alleys">${alleyRows}</ul>
-      <p class="big-sales">행사 밤 예상 매출(예정)${s.val != null ? ` <b>약 ${man(s.val)}원</b>` : ""}<br><small>${s.val != null ? esc(s.txt) : `= 지난밤 시간대 매출 × (행사 밤 예상 지수 ÷ 그때 실측 지수) · ${esc(s.txt)}`} · 행사 밤 실측이 쌓이면 그 기록으로 추천</small></p>
+      <details class="big-sales"><summary>행사 밤 예상 매출(예정) ${s.val != null ? `<b>약 ${man(s.val)}원</b>` : `<span class="big-sales-wait">${esc(s.txt)}</span>`}</summary><small>${s.val != null ? esc(s.txt) : `= 지난밤 시간대 매출 × (행사 밤 예상 지수 ÷ 그때 실측 지수) · ${esc(s.txt)}`} · 행사 밤 실측이 쌓이면 그 기록으로 추천</small></details>
       <div class="big-act">
         ${!me ? `<span class="note">로그인한 가게 기준으로 약속해요</span>`
           : !mine ? `<button type="button" class="btn gold sm" data-bigp="${esc(e.id)}">이 행사 밤 연장 약속</button>`
@@ -1263,8 +1266,11 @@ function renderBig(a) {
         ${formed ? `<button type="button" class="btn line sm" data-host="${esc(e.id)}">주최 측용 안내 페이지 미리 보기</button>` : ""}
         ${e.url ? `<a class="ev-link" href="${esc(e.url)}" target="_blank" rel="noopener">행사 정보</a>` : ""}
       </div>
-      <p class="big-rule">${late ? "전날 21시가 지나 못 열게 되면 '대타 구함'으로 같은 골목 미신청 가게에 요청해요" : `${isYmd(e.start) ? "" : "미리 약속 잡기 가능 · 날짜 확정 뒤 알림 · "}전날 21시까지는 취소·변경 자유(위약금 없음) · 그 뒤 못 열게 되면 '대타 구함'`}</p>
-    </article>`; }).join("")}</div>`;
+      <p class="big-rule">${late ? "전날 21시가 지나 못 열게 되면 '대타 구함'으로 같은 골목 미신청 가게에 요청해요" : `${isYmd(e.start) ? "" : "미리 약속 잡기 가능 · 날짜 확정 뒤 알림 · "}전날 21시까지는 취소·변경 자유(돈 물림 없음) · 그 뒤 못 열게 되면 '대타 구함'`}</p>
+    </article>`; };
+  const main = evs.filter((e) => DEMO_BIG.includes(e.id)), rest = evs.filter((e) => !DEMO_BIG.includes(e.id));
+  const top = main.length ? main : rest.splice(0, 2);
+  return `<div class="big-list">${top.map(card).join("")}</div>${rest.length ? `<details class="big-more"><summary>다른 행사 ${rest.length}건 더 보기</summary><div class="big-list">${rest.map(card).join("")}</div></details>` : ""}`;
 }
 function bindBig() {
   const me = V.stores.find((s) => s.id === myId), find = (id) => (BIG?.events || []).find((x) => x.id === id);
