@@ -27,7 +27,7 @@ const kindOf = (k) => { const s = String(k || ""); if (KINDS[s]) return s; if (/
 const busy = (v) => (v == null ? { key: "none", label: "자료 없음" } : v >= 115 ? { key: "high", label: "붐빔" } : v >= 85 ? { key: "mid", label: "보통" } : { key: "low", label: "한산" });
 const shortH = (h) => (h === 24 ? "0시" : h > 24 ? `${h - 24}시` : `${h}시`);
 // 마감 시각 글자: 20 → 저녁 8시, 23 → 밤 11시, 24 → 자정, 25 → 새벽 1시, 28 → 새벽 4시
-const untilLabel = (h) => (h == null ? "" : h === 24 ? "자정" : h > 24 ? `새벽 ${h - 24}시` : h >= 21 ? `밤 ${h - 12}시` : h >= 18 ? `저녁 ${h - 12}시` : `${h}시`);
+const untilLabel = (h) => (h == null ? "" : h % 1 ? `${untilLabel(Math.floor(h)).replace("자정", "새벽 0시")} ${Math.round((h % 1) * 60)}분` : h === 24 ? "자정" : h > 24 ? `새벽 ${h - 24}시` : h >= 21 ? `밤 ${h - 12}시` : h >= 18 ? `저녁 ${h - 12}시` : `${h}시`);
 // "02:00" 같은 글자여도 밤 시각(26)으로
 const toNightH = (u) => { if (u == null || u === "") return null; if (typeof u === "number") return u; const m = String(u).match(/(\d{1,2})(?::(\d{2}))?/); if (!m) return null; const h = Number(m[1]); return h < 12 ? h + 24 : h; };
 const pad = (n) => String(n).padStart(2, "0");
@@ -118,21 +118,69 @@ function bigSoon(n = 2) {
     .slice(0, n)
     .map((e) => { const on = e.start <= d && d <= e.end; const days = Math.round((new Date(e.start + "T12:00:00") - new Date(d + "T12:00:00")) / 864e5); return { ...e, on, when: on ? "오늘" : days === 1 ? "내일" : `${Number(e.start.slice(5, 7))}월 ${Number(e.start.slice(8, 10))}일부터` }; });
 }
+// ① 맨 위 '메인 행사 고르기'(12-19 03:40 사장님): 날짜 칩 + 행사 이름 고르기 → 그 행사와 이어진 골목 2~3곳(사장님 화면 BIG_ALLEYS와 같음)의 여는 가게·열 예정 가게.
+// 주소 ?event=<id> 로 미리 골라 둠(행사장 QR·행사 홈페이지 바로가기). 행사 골목 목록 자체(성립 + 오늘 밤 행사 있는 골목만 켜짐)는 그대로
+const BIG_ALLEYS = ["POI068", "POI025"];
+let EV_SEL = Q.get("event") || null, EV_DAY = null;
+const evAlleys = (e) => [e.area, ...BIG_ALLEYS].filter((v, i, arr) => areaById(v) && arr.indexOf(v) === i).map(areaById);
+function mainEvents() {
+  const d = tonight();
+  const on = (e) => isoDay(e.start) && isoDay(e.end) && e.start <= d && d <= e.end;
+  return BIG.filter((e) => e.id && e.name && areaById(e.area) && !(isoDay(e.end) && e.end < d))
+    .map((e) => ({ ...e, on: on(e) }))
+    .sort((x, y) => (y.on - x.on) || (isoDay(y.start) - isoDay(x.start)) || String(x.start).localeCompare(String(y.start)));
+}
+function evDayKey(e) {
+  if (e.on) return "진행 중";
+  const s = String(e.start || "");
+  if (isoDay(s)) return `${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일`;
+  const m = s.match(/^(\d{4})-(\d{2})/); if (!m) return "날짜 미정";
+  return `${m[1] !== tonight().slice(0, 4) ? m[1].slice(2) + "년 " : ""}${Number(m[2])}월(예정)`;
+}
+const evDates = (e) => { const f = (s) => (isoDay(s) ? `${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일` : String(s || "").replace(/\((E|예정)\)/g, "").trim() + "(예정)"); return !e.end || e.start === e.end ? f(e.start) : `${f(e.start)} ~ ${f(e.end)}`; };
 function renderBig() {
-  const box = $("#gBig"), items = bigSoon();
-  box.hidden = !items.length;
-  // 행사 하나에 골목 2~3개: 성수 행사(area 가 실측 골목)면 성수 두 골목 모두. 성립한 골목만 누를 수 있고, 성립 전은 회색 '모집 중 4/5'
-  box.innerHTML = items.length ? `<p class="g-big-h">행사 끝나고 갈 골목</p><ul class="g-big-list">${items.map((e) => {
-    const as = areaById(e.area) ? AREAS : [];
-    const alleys = as.length ? as.map((a) => a.pledge.formed && eventAreas().some((x) => x.id === a.id)
-      ? `<button type="button" class="g-big-go" data-go-area="${esc(a.id)}">${esc(a.label)} →</button>`
-      : `<span class="g-big-wait">${esc(a.label)} <small>모집 중 ${a.pledge.count}/${PLEDGE_MIN}</small></span>`).join("")
-      : `<span class="g-big-wait">${esc(e.areaLabel || "")}</span>`;
-    return `<li class="g-big-item${e.on ? " on" : ""}">
-        <div class="g-big-main"><span class="g-big-when">${esc(e.when)}</span><span class="g-big-b"><b>${esc(e.name)}</b><small>${esc(e.place || "")}</small></span></div>
-        <div class="g-big-alleys"><span class="g-big-al">끝나고 갈 골목:</span>${alleys}</div>
-      </li>`; }).join("")}</ul>` : "";
+  const box = $("#gBig"), evs = mainEvents();
+  box.hidden = !evs.length;
+  if (!evs.length) { box.innerHTML = ""; const l = $("#gEvLink"); if (l) l.hidden = true; return; }
+  if (!evs.some((e) => e.id === EV_SEL)) EV_SEL = evs[0].id;
+  const sel = evs.find((e) => e.id === EV_SEL);
+  const days = [...new Set(evs.map(evDayKey))];
+  if (!EV_DAY || (EV_DAY !== "all" && !days.includes(EV_DAY)) || (EV_DAY !== "all" && evDayKey(sel) !== EV_DAY)) EV_DAY = evDayKey(sel);
+  const shown = EV_DAY === "all" ? evs : evs.filter((e) => evDayKey(e) === EV_DAY);
+  const openIds = eventAreas().map((a) => a.id);
+  const bp = (() => { try { return JSON.parse(localStorage.getItem("moon.bigpledge.v1"))?.[sel.id] || {}; } catch { return {}; } })();   // 사장님 화면 '행사 밤 연장 약속'(가게별 몇 시까지)
+  const rows = evAlleys(sel).map((a) => {
+    const st = storesOf(a);
+    // 이 행사 밤에 약속한 가게 = 연장을 신청한 가게(pledged) + 이 행사에 행사 밤 약속한 가게. 신청 안 한 가게(시연 내 가게 포함)는 안 나옴
+    const pl = a.allStores.filter((s) => pledgeOk(s) || bp[s.id]);
+    const names = pl.map((s) => { const v = bp[s.id]; return v ? `${s.name}(${untilLabel((typeof v === "object" && Number(v.until)) || 23)}까지)` : s.name; });
+    const n = Math.max(pl.length, a.pledge.formed ? a.pledge.count : 0), ok = n >= PLEDGE_MIN;
+    if (a.pledge.formed && openIds.includes(a.id) && sel.on) return `<li class="g-mev-al open"><div><b>${esc(a.short || a.label)}</b><span class="g-mev-st on">지금 열림 · ${st.length}곳</span></div><button type="button" class="g-big-go" data-go-area="${esc(a.id)}">가게 보기 →</button></li>`;
+    if (ok) return `<li class="g-mev-al plan"><div><b>${esc(a.short || a.label)}</b><span class="g-mev-st">행사 날 열 예정 · ${n}곳 약속</span></div>${names.length ? `<small class="g-mev-names">${names.map(esc).join(" · ")}</small>` : ""}${openIds.includes(a.id) ? `<button type="button" class="g-big-go ghost" data-go-area="${esc(a.id)}">오늘 밤 가게 보기 →</button>` : ""}</li>`;
+    return `<li class="g-mev-al wait"><div><b>${esc(a.short || a.label)}</b><span class="g-mev-st wait">모집 중 ${n}/${PLEDGE_MIN}곳</span></div><small class="g-mev-names">${names.length ? `신청한 가게: ${names.map(esc).join(" · ")}<br>` : ""}${PLEDGE_MIN}곳이 함께 열기로 하면 여기에 켜져요</small></li>`;
+  }).join("");
+  box.innerHTML = `<div class="g-mev">
+      <h2 class="g-h2 sm" id="gMevH">행사 고르기</h2>
+      <div class="g-mev-days" role="group" aria-label="행사 날짜">${["all", ...days].map((k) => `<button type="button" data-evday="${esc(k)}" class="${k === EV_DAY ? "on" : ""}" aria-pressed="${k === EV_DAY}">${k === "all" ? "전체" : esc(k)}</button>`).join("")}</div>
+      <label class="g-mev-pick"><span class="g-sr">행사 이름</span><select id="gEvSel" aria-labelledby="gMevH">${shown.map((e) => `<option value="${esc(e.id)}"${e.id === EV_SEL ? " selected" : ""}>${esc(e.name)}</option>`).join("")}</select></label>
+      <div class="g-mev-card${sel.on ? " on" : ""}">
+        <p class="g-mev-when"><b>${sel.on ? "진행 중" : esc(evDates(sel))}</b>${sel.on ? ` · ${esc(evDates(sel))}` : ""}${sel.endTime ? ` · <b>${esc(sel.endTime)}</b> 끝` : ""}</p>
+        <p class="g-mev-al-h">끝나고 갈 골목</p>
+        <ul class="g-mev-alleys">${rows}</ul>
+      </div>
+    </div>`;
+  box.querySelectorAll("[data-evday]").forEach((b) => b.onclick = () => { EV_DAY = b.dataset.evday; if (EV_DAY !== "all") { const f = evs.find((e) => evDayKey(e) === EV_DAY); if (f) EV_SEL = f.id; } pickEvent(EV_SEL); });
+  box.querySelector("#gEvSel").onchange = (ev) => pickEvent(ev.target.value);
   box.querySelectorAll("[data-go-area]").forEach((b) => b.onclick = () => { setArea(b.dataset.goArea); $("#g-stores").scrollIntoView({ behavior: "smooth", block: "start" }); });
+  const link = $("#gEvLink");
+  if (link) { const u = `${location.origin}/guest.html?tab=event&event=${encodeURIComponent(sel.id)}`; link.hidden = false; link.innerHTML = `행사장 QR·행사 홈페이지 링크로 이 화면을 바로 열 수 있어요<br><code>${esc(u)}</code>`; }
+}
+function pickEvent(id) {
+  EV_SEL = id;
+  try { const q = new URLSearchParams(location.search); q.set("tab", "event"); q.set("event", id); history.replaceState(null, "", `${location.pathname}?${q}`); } catch {}
+  const e = BIG.find((x) => x.id === id), open = e ? evAlleys(e).find((a) => eventAreas().some((x) => x.id === a.id)) : null;
+  if (open && open.id !== AREA) setArea(open.id);
+  renderBig();
 }
 const tonight = () => (SV?.night || B?.cfg?.night || new Date().toISOString().slice(0, 10));
 

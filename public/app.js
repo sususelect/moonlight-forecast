@@ -21,7 +21,14 @@ const NAVER_GUIDE = {
 
 const { bucket, won } = core;
 // 03:05 사장님: 24를 넘는 마감(우야꼬 새벽 1시 등)이 "25시"로 안 보이게 — 24 → "24시(자정)", 25~ → "새벽 N시". 화면의 usualClose·until 글자는 모두 이 함수로
-const HL = (h) => { h = Number(h); if (!Number.isFinite(h)) return "-"; return h === 24 ? "24시(자정)" : h > 24 ? `새벽 ${h - 24}시` : `${h}시`; };
+const HL = (h) => { h = Number(h); if (!Number.isFinite(h)) return "-"; const H = Math.floor(h), m = Math.round((h - H) * 60); if (m) return `${H >= 24 ? `새벽 ${H - 24}시` : `${H}시`} ${m}분`; return h === 24 ? "24시(자정)" : h > 24 ? `새벽 ${h - 24}시` : `${h}시`; };
+// 몇 시까지 고르는 목록(12-19 03:45 사장님): 네이버 영업시간과 같은 30분 단위, 23:00 ~ 새벽 5:00. '내일 밤 연장 신청'(#extendUntil)·예상 매출(#untilSel)·행사 밤 약속이 모두 이 목록을 씀
+const UNTIL_END = 29;
+const untilSteps = (close) => { const out = []; for (let h = Math.max(Number(close) + 1 || 0, Number(V?.minUntil) || 23); h <= UNTIL_END; h += 0.5) out.push(h); return out; };
+const UNTIL_WHY = "최소 시각 — 행사 밤은 행사 끝나고 2시간(끝난 손님이 2차로 골목에 머무는 시간, 23시보다 이르면 23시) · 평상시는 23시(21~22시에 닫던 식당이 1~2시간 더 여는 시각, 손익분기점 안) · 그 뒤는 가게마다 새벽까지 고름";
+// 12-19 03:50 사장님: 행사 밤 최소 = 행사 끝나고 2시간(23시보다 이르면 23시)
+const bigEndH = (e) => { const m = String(e?.endTime || "").match(/(\d{1,2}):(\d{2})/); if (!m) return null; let h = Number(m[1]) + Number(m[2]) / 60; if (h < 6) h += 24; return h; };
+const bigMinUntil = (e) => { const base = Number(V?.minUntil) || 23, end = bigEndH(e); return end == null ? base : Math.max(base, Math.ceil((end + 2) * 2) / 2); };
 const kindOf = core.kindOf || ((k) => (/주점|술/.test(k || "") ? "술집" : /카페/.test(k || "") ? "카페" : "식당"));
 const KINDS = core.KINDS || { 식당: { maxUntil: 23, costRate: 35, hourCost: 26000, close: 21 }, 카페: { maxUntil: 23, costRate: 35, hourCost: 26000, close: 21 }, 술집: { maxUntil: 27, costRate: 35, hourCost: 26000, close: 24 } };
 const NIGHT = core.NIGHT_HOURS || [18, 19, 20, 21, 22, 23, 24, 25, 26];
@@ -562,7 +569,7 @@ function syncUntil(keep) {
   const sel = $("#untilSel"); if (!sel) return;
   const c = Number($("#closeSel").value), maxU = KINDS[curKind()]?.maxUntil ?? EAT_END, minU = MIN_UNTIL();
   const prev = Number(keep ?? sel.value);
-  const opts = []; for (let h = Math.max(c + 1, minU); h <= maxU; h++) opts.push(h);
+  const opts = untilSteps(c);
   sel.innerHTML = opts.length ? opts.map((h) => `<option value="${h}">${HL(h)}까지</option>`).join("") : `<option value="${c}">더 늦게 열지 않음</option>`;
   sel.value = String(opts.includes(prev) ? prev : opts.length ? opts[opts.length - 1] : c);
   const hint = $("#untilHint"); if (hint) hint.textContent = `약속은 5곳 모두 ${HL(minU)}까지 여는 게 조건이에요 · 더 늦게는 가게마다`;
@@ -845,8 +852,7 @@ async function applyTomorrow(me) {
 const saveCalcUntil = (h) => { const c = loadCalc(); c.until = Number(h) || null; if (!c.target) c.target = V?.night; if (c.refSales == null) c.refSales = 150000; localStorage.setItem(CALC, JSON.stringify(c)); };
 function untilOpts(me) {
   const K = KINDS[kindOf(me.kind)], close = Number(me.usualClose) || K.close;
-  const out = []; for (let h = Math.max(close + 1, MIN_UNTIL()); h <= K.maxUntil; h++) out.push(h);
-  return out;
+  return untilSteps(close);
 }
 function renderExtend() {
   const box = $("#extendCard"); if (!box || !V) return;
@@ -858,7 +864,7 @@ function renderExtend() {
   if (!me) {
     uSel.innerHTML = `<option>가게를 먼저 넣어 주세요</option>`; uSel.disabled = true;
     btn.hidden = false; btn.textContent = "가게 넣고 신청하기"; btn.disabled = false; nv.disabled = true; seat.innerHTML = "";
-    hint.textContent = "식당·카페는 23시까지, 술집은 새벽 3시까지 고를 수 있어요";
+    hint.textContent = "23:00부터 새벽 5:00까지 30분 단위로 고를 수 있어요(네이버 영업시간과 같은 단위)";
     st.innerHTML = `아직 신청 없음 · 아래 ④에서 가게를 먼저 넣으면 여기서 몇 시까지 열지 고를 수 있어요`;
     btn.onclick = () => { PENDING_APPLY = true; go("store"); setTimeout(() => $('#storeForm input[name="name"]')?.focus({ preventScroll: true }), 400); toast("먼저 가게를 넣어 주세요 — 넣으면 바로 신청돼요"); };
     return;
@@ -869,7 +875,7 @@ function renderExtend() {
   uSel.innerHTML = opts.length ? opts.map((h) => `<option value="${h}">${HL(h)}까지</option>`).join("") : `<option value="${until}">더 늦게 열지 않음</option>`;
   uSel.value = String(opts.includes(until) ? until : opts[opts.length - 1] ?? until);
   uSel.disabled = !!me.pledged || !opts.length;
-  hint.textContent = `${kindOf(me.kind)} · 평소 ${HL(Number(me.usualClose) || KINDS[kindOf(me.kind)].close)} 마감 → ${kindOf(me.kind) === "술집" ? "새벽 3시" : "23시"}까지 고를 수 있어요 · 약속은 5곳 모두 ${HL(MIN_UNTIL())}까지가 조건`;
+  hint.textContent = `${kindOf(me.kind)} · 평소 ${HL(Number(me.usualClose) || KINDS[kindOf(me.kind)].close)} 마감 → 새벽 5시까지 30분 단위로 고를 수 있어요 · 약속은 5곳 모두 ${HL(MIN_UNTIL())}까지가 조건`;
   uSel.onchange = () => { saveCalcUntil(uSel.value); syncUntil(uSel.value); renderStore(); renderExtend(); };
   const pick = () => Number(uSel.value) || until;
   if (me.pledged) {
@@ -1208,6 +1214,7 @@ const bigDates = (e) => { const f = (s) => (isYmd(s) ? mdw(s) : String(s || "").
 const bigDeadline = (e) => (isYmd(e.start) ? new Date(`${addDays(e.start, -1)}T21:00:00+09:00`) : null);   // 전날 21시
 const bigBase = (e) => V.stores.filter((s) => s.area === e.area && s.pledged && s.id !== myId).length;   // 같은 골목에서 먼저 약속한 가게(이 기기 자료)
 const bigMine = (e, me) => !!(me && loadBigP()[e.id]?.[me.id]);
+const bigUntil = (e, me) => { const v = me && loadBigP()[e.id]?.[me.id]; return (v && typeof v === "object" && Number(v.until)) || bigMinUntil(e); };   // 옛 기록(시각 문자열)은 23시
 // 02:40 사장님: "주요 행사와 연관된 골목은 하나가 아니라 2~3개" — 성수 행사마다 '끝나고 갈 골목' = 성수동카페거리 + 뚝섬역(실측 2곳). 골목마다 따로 N/5·성립·가게 이름
 // 내 약속(moon.bigpledge.v1)은 내 가게 골목 줄에만 더함. 먼저 약속한 가게 = 그 골목에서 pledged 인 가게(seed·이 기기 자료)
 const BIG_ALLEYS = ["POI068", "POI025"];
@@ -1235,6 +1242,21 @@ function bigSales(e, me) {
   const val = core.scaleSales(refSales, refIdx, idx);
   return { txt: `행사 밤 예상 지수 ${idx} · 지난밤 ${slot ? `${HL(slot.hour)}~${HL(slot.hour + 1)}` : "한 시간"} 매출 ${man(refSales)}원 × (${idx} ÷ ${refIdx})`, val };
 }
+// 12-19 03:40 사장님: 팝업까지 전부 넣지 말고 기준을 넘는 큰 행사만 — 기준 = big-events.json visitors(과거 방문·모집 인원 집계)가 BIG_MIN만 명 이상. 집계가 없거나 기준 밑이면 '더 보기'
+const BIG_MIN = 10;   // 만 명
+const bigMan = (e) => { const m = String(e.visitors ?? "").match(/([\d.,]+)\s*만\s*명/); return m ? Number(m[1].replace(/,/g, "")) : (typeof e.visitors === "number" ? e.visitors / 1e4 : null); };
+const BIG_RULE = `선정 기준: 과거 방문객(집계) ${BIG_MIN}만 명 이상 큰 행사 또는 2주 안에 열리는 서울시 공식 확정 행사 · 앞으로는 주최 측·상인회가 요청한 행사도 올라와요(예정)`;
+// 서울시 공식(출처가 서울시) + 확정 + 2주 안 시작·진행 중이면 집계가 없어도 기준 통과(12-19 03:50 클로드 판단: 다가오는 크리스마스 마켓이 빠지지 않게)
+const bigSoon = (e) => { if (!/서울시/.test(String(e.source || "")) || !/확정/.test(String(e.status || "")) || !/^\d{4}-\d{2}-\d{2}$/.test(String(e.start || ""))) return false; const t0 = Date.parse(e.start), t1 = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(String(e.end || "")) ? e.end : e.start) + 864e5, now = Date.parse(String(V?.night || new Date().toISOString().slice(0, 10))); return t1 >= now && t0 <= now + 14 * 864e5; };
+// 행사 종류·주 타깃: big-events.json 에 값이 없어 행사 이름으로 종류를 보고, 타깃은 주요 행사(events.json) 같은 종류에서 가장 많은 값으로 추정 — 그래서 '(예정)'
+const BIG_KIND = [[/마라톤/, "스포츠"], [/눈썰매/, "가족 나들이"], [/마켓/, "마켓"], [/디자인/, "전시"], [/재즈|거리예술/, "공연"], [/불꽃|페스티벌|축제|크리에이티브/, "축제"]];
+const BIG_TGT = { 스포츠: ["20~40대", "남녀"], "가족 나들이": ["전 연령", "남녀"], 마켓: ["20~30대", "여성 많음"], 전시: ["20~30대", "여성 많음"], 공연: ["20~30대", "남녀"], 축제: ["20~30대", "남녀"] };
+const bigTags = (e) => {
+  const kind = e.kind || (BIG_KIND.find(([re]) => re.test(e.name)) || [, "행사"])[1];
+  const t = e.target?.age ? [e.target.age, e.target.gender || "남녀", false] : [...(BIG_TGT[kind] || ["20~30대", "남녀"]), true];
+  const g = t[1] === "남녀" ? "남녀 고루" : t[1];
+  return `<p class="big-tags"><span class="bt kind">${esc(kind)}</span><span class="bt-l">주 타깃${t[2] ? "<sup>(예정)</sup>" : ""}</span><span class="bt age">${esc(t[0])}</span><span class="bt gen${/여성/.test(g) ? " f" : /남성/.test(g) ? " m" : ""}">${esc(g)}</span></p>`;
+};
 function renderBig(a) {
   const me = V.stores.find((s) => s.id === myId);
   const evs = (BIG?.events || []).filter((e) => e && e.id && e.name && (e.area === a.id || e.area === "other" || DEMO_BIG.includes(e.id)))
@@ -1245,9 +1267,10 @@ function renderBig(a) {
     const s = bigSales(e, me);
     const myRow = me ? st.find((x) => x.id === me.area) : null;
     const hero = myRow ? `<p class="big-me${myRow.formed ? " ok" : ""}"><span class="big-me-al">우리 골목 · ${esc(myRow.label)}</span><b class="big-me-n">${myRow.n}<small>/${V.min}곳</small></b><span class="big-me-t">${mine ? (myRow.formed ? "약속함 · 성립" : `약속함 · ${V.min - myRow.n}곳 더 모이면 성립`) : `신청하면 <b>${myRow.n + 1}곳째</b>${myRow.n + 1 >= V.min ? (myRow.formed ? "" : " → 성립") : ` · ${V.min - myRow.n - 1}곳 더 필요`}`}</span></p>` : "";
-    const alleyRows = st.map((x) => `<li class="${x.formed ? "ok" : ""}"><b>${esc(x.label)}</b><span class="al-n">${x.n}/${V.min}곳${x.formed ? ` <em class="big-ok">성립</em>` : ` · ${V.min - x.n}곳 더 모이면 성립`}${x.mine ? " · 내 가게 포함" : ""}</span>${x.formed && x.names.length ? `<small class="al-names">${x.names.map(esc).join(" · ")}</small>` : ""}</li>`).join("");
+    const alleyRows = st.map((x) => `<li class="${x.formed ? "ok" : ""}"><b>${esc(x.label)}</b><span class="al-n">${x.n}/${V.min}곳${x.formed ? ` <em class="big-ok">성립</em>` : ` · ${V.min - x.n}곳 더 모이면 성립`}${x.mine ? " · 내 가게 포함" : ""}</span>${x.names.length ? `<small class="al-names">${x.formed ? "" : "먼저 약속: "}${x.names.map(esc).join(" · ")}</small>` : ""}</li>`).join("");
     return `<article class="big-card${mine ? " mine" : ""}${formed ? " formed" : ""}" data-big="${esc(e.id)}">
       <div class="big-top"><b>${esc(String(e.name).replace(/\s*\([^)]*예시[^)]*\)/, ""))}</b>${e.area === "other" ? `<span class="big-st">다른 골목 콜라보</span>` : e.status ? `<span class="big-st">${esc(String(e.status).split(" — ")[0].replace(/\(E\)/g, "(예정)").replace("예정(예정)", "예정"))}</span>` : ""}</div>
+      ${bigTags(e)}
       ${hero}
       <p class="big-key"><span><i aria-hidden="true">🕘</i>${e.endTime ? `<b>${esc(e.endTime)}</b> 끝` : "끝 시각 미정"}</span><span><i aria-hidden="true">👥</i>${(() => { const t = peopleTxt(e.visitors), k = t.indexOf("("); return k > 0 ? `<b>${esc(t.slice(0, k).trim())}</b><small class="big-key-src">${esc(t.slice(k))}</small>` : `<b>${esc(t)}</b>`; })()}</span></p>
       <ul class="big-info">
@@ -1260,24 +1283,26 @@ function renderBig(a) {
       <details class="big-sales"><summary>행사 밤 예상 매출(예정) ${s.val != null ? `<b>약 ${man(s.val)}원</b>` : `<span class="big-sales-wait">${esc(s.txt)}</span>`}</summary><small>${s.val != null ? esc(s.txt) : `= 지난밤 시간대 매출 × (행사 밤 예상 지수 ÷ 그때 실측 지수) · ${esc(s.txt)}`} · 행사 밤 실측이 쌓이면 그 기록으로 추천</small></details>
       <div class="big-act">
         ${!me ? `<span class="note">로그인한 가게 기준으로 약속해요</span>`
-          : !mine ? `<button type="button" class="btn gold sm" data-bigp="${esc(e.id)}">이 행사 밤 연장 약속</button>`
-          : late ? `<span class="pledged-tag sm">약속함</span><button type="button" class="mb-x sub" data-bigsub="${esc(e.id)}">대타 구함</button>`
-          : `<span class="pledged-tag sm">약속함</span><button type="button" class="mb-x" data-bigp="${esc(e.id)}">약속 취소</button>`}
+          : !mine ? `<label class="big-until"><span>몇 시까지</span><select data-biguntil="${esc(e.id)}" aria-label="이 행사 밤 몇 시까지 열지">${untilSteps(Math.min(Number(me.usualClose) || 21, 22)).filter((h) => h >= bigMinUntil(e)).map((h) => `<option value="${h}"${h === bigMinUntil(e) ? " selected" : ""}>${HL(h)}까지</option>`).join("")}</select><small class="big-min">최소 ${HL(bigMinUntil(e))}${e.endTime ? ` = 행사 끝 ${esc(e.endTime)} + 2시간` : ""}${bigEndH(e) != null && bigEndH(e) + 2 < (Number(V?.minUntil) || 23) ? "(23시보다 이르면 23시)" : ""}</small></label><button type="button" class="btn gold sm" data-bigp="${esc(e.id)}">이 행사 밤 연장 약속</button>`
+          : late ? `<span class="pledged-tag sm">약속함 · ${HL(bigUntil(e, me))}까지</span><button type="button" class="mb-x sub" data-bigsub="${esc(e.id)}">대타 구함</button>`
+          : `<span class="pledged-tag sm">약속함 · ${HL(bigUntil(e, me))}까지</span><button type="button" class="mb-x" data-bigp="${esc(e.id)}">약속 취소</button>`}
         ${formed ? `<button type="button" class="btn line sm" data-host="${esc(e.id)}">주최 측용 안내 페이지 미리 보기</button>` : ""}
         ${e.url ? `<a class="ev-link" href="${esc(e.url)}" target="_blank" rel="noopener">행사 정보</a>` : ""}
       </div>
+      ${me && !mine ? `<p class="big-why">${esc(UNTIL_WHY)}</p>` : ""}
       <p class="big-rule">${late ? "전날 21시가 지나 못 열게 되면 '대타 구함'으로 같은 골목 미신청 가게에 요청해요" : `${isYmd(e.start) ? "" : "미리 약속 잡기 가능 · 날짜 확정 뒤 알림 · "}전날 21시까지는 취소·변경 자유(돈 물림 없음) · 그 뒤 못 열게 되면 '대타 구함'`}</p>
     </article>`; };
-  const main = evs.filter((e) => DEMO_BIG.includes(e.id)), rest = evs.filter((e) => !DEMO_BIG.includes(e.id));
-  const top = main.length ? main : rest.splice(0, 2);
-  return `<div class="big-list">${top.map(card).join("")}</div>${rest.length ? `<details class="big-more"><summary>다른 행사 ${rest.length}건 더 보기</summary><div class="big-list">${rest.map(card).join("")}</div></details>` : ""}`;
+  const pass = (e) => e.area !== "other" && ((bigMan(e) ?? 0) >= BIG_MIN || bigSoon(e));   // 성수 밖 콜라보 예시는 기준 목록에서 뺌(12-19 03:40 "예시 행사 넣지 않음") — 더 보기에만
+  const top = evs.filter(pass).sort((p, q) => (DEMO_BIG.includes(q.id) - DEMO_BIG.includes(p.id)) || (bigSoon(q) - bigSoon(p)) || ((bigMan(q) ?? 0) - (bigMan(p) ?? 0))), rest = evs.filter((e) => !pass(e));
+  return `<p class="big-rule-top">${esc(BIG_RULE)}</p>${top.length ? `<div class="big-list">${top.map(card).join("")}</div>` : `<p class="big-none">기준을 넘는 행사 없음</p>`}${rest.length ? `<details class="big-more"><summary>기준 밑·집계 없는 행사 ${rest.length}건 더 보기</summary><div class="big-list">${rest.map(card).join("")}</div></details>` : ""}`;
 }
 function bindBig() {
   const me = V.stores.find((s) => s.id === myId), find = (id) => (BIG?.events || []).find((x) => x.id === id);
   document.querySelectorAll("#modeCard [data-bigp]").forEach((b) => b.onclick = () => {
     if (!me) return; const bp = loadBigP(), id = b.dataset.bigp, e = find(id); bp[id] ||= {};
     if (bp[id][me.id]) { delete bp[id][me.id]; localStorage.setItem(BIGP, JSON.stringify(bp)); toast(`${e?.name || "행사"} 밤 약속을 취소했어요 — 같은 골목 가게들에 알림이 가요`); renderMode(); return; }
-    bp[id][me.id] = new Date().toISOString(); localStorage.setItem(BIGP, JSON.stringify(bp));
+    const us = document.querySelector(`#modeCard [data-biguntil="${CSS.escape(id)}"]`), until = Math.max(Number(us?.value) || 23, Number(V?.minUntil) || 23);
+    bp[id][me.id] = { at: new Date().toISOString(), until }; localStorage.setItem(BIGP, JSON.stringify(bp));
     const n = e ? bigCount(e) : 1;
     addNote(e?.areaLabel || myArea().label, n >= V.min ? `${e?.name || "행사"} 밤 ${n}곳 성립 — 주최 측·구청 안내 가능, 먼저 약속한 ${n - 1}곳 사장님께 ${viaText()}로 알렸어요` : `${e?.name || "행사"} 밤 연장 약속 (${n}/${V.min}곳) — 5곳이 모이면 주최 측 안내 페이지·QR이 만들어져요`);
     render();

@@ -365,7 +365,38 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 #gEventBody > .g-aftersec { order:4; }
 #gEventBody > #g-map { order:5; }
 #gEventBody > .g-alleymore { order:6; }
-#gPaneEvent > #gBig { order:7; padding-top:22px; }
+#gPaneEvent > #gBig { order:1; padding-top:12px; }
+#gEventBody > .g-alleys { order:2; }
+#gEventBody > .g-sum { order:2; }
+#gEventBody > #g-stores { order:3; }
+#gEventBody > #g-map { order:3; }
+/* 메인 행사 고르기(맨 위): 날짜 칩 → 행사 이름 고르기 → 이어진 골목 2~3곳 */
+.g-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.g-mev { display:grid; gap:8px; }
+.g-mev .g-h2.sm { color:var(--ink); font-size:16px; }
+.g-mev-days { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; margin:0 -16px; padding:0 16px; }
+.g-mev-days::-webkit-scrollbar { display:none; }
+@media (min-width: 900px) { .g-mev-days { flex-wrap:wrap; overflow:visible; } }
+.g-mev-days button { flex:none; min-height:36px; padding:0 13px; border-radius:999px; border:1px solid var(--line2); background:var(--paper); color:var(--mute); font-size:14px; font-weight:700; white-space:nowrap; }
+.g-mev-days button.on { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+.g-mev-pick select { width:100%; min-height:48px; padding:0 40px 0 14px; border-radius:14px; border:1.5px solid var(--lamp-line); background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2399590b' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 14px center; -webkit-appearance:none; appearance:none; font:700 16px var(--font); color:var(--ink); text-overflow:ellipsis; }
+.g-mev-card { display:grid; gap:6px; padding:12px 14px; border-radius:16px; background:var(--alt); border:1px solid var(--line); }
+.g-mev-card.on { background:var(--lamp-soft); border-color:var(--lamp-line); }
+.g-mev-when { font-size:14px; color:var(--mute); } .g-mev-when b { color:var(--ink); font-weight:800; }
+.g-mev-al-h { font-size:13px; font-weight:700; color:var(--lamp-d); }
+.g-mev-alleys { list-style:none; display:grid; gap:6px; }
+.g-mev-al { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:4px 10px; align-items:center; padding:10px 12px; border-radius:12px; background:var(--paper); border:1px solid var(--line2); }
+.g-mev-al > div { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; }
+.g-mev-al b { font-size:16px; font-weight:800; }
+.g-mev-st { font-size:13px; font-weight:700; color:var(--lamp-d); }
+.g-mev-st.on { color:var(--g); }
+.g-mev-st.wait { color:var(--faint); }
+.g-mev-al.wait { border-style:dashed; background:transparent; }
+.g-mev-names { grid-column:1 / -1; font-size:13px; color:var(--mute); line-height:1.4; }
+.g-mev-al .g-big-go { grid-row:1; grid-column:2; }
+.g-big-go.ghost { background:var(--paper); color:var(--ink); border:1px solid var(--line2); }
+.g-evlink { margin-top:8px; font-size:13px; color:var(--faint); line-height:1.5; }
+.g-evlink code { font-size:12.5px; color:var(--mute); word-break:break-all; }
 #gEventBody > #g-events { order:8; }
 #gEventBody > .g-promo-wrap { order:9; }
 #gPaneEvent > #gExtSec { order:10; }

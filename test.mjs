@@ -292,3 +292,17 @@ test("사장님 화면(12-18 밤): 캡처·영상 스크립트가 쓰는 자리 
     for (const h of ["20", "21", "22", "23"]) assert.ok(a.hours[h] && "index" in a.hours[h], a.id + h);
   }
 });
+
+test("행사 밤 연장 약속(12-19 03:45): 몇 시까지 = 30분 단위 23:00~새벽 5:00 한 목록, 기본 = 최소 시각, 행사 밤 최소 = 행사 끝 + 2시간", async () => {
+  const fs = await import("node:fs");
+  const js = fs.readFileSync(new URL("./public/app.js", import.meta.url), "utf8");
+  const src = js.match(/const UNTIL_END = (\d+);\s*\nconst untilSteps = (.+);/);
+  assert.ok(src, "untilSteps 목록이 있음");
+  const V = { minUntil: 23 };
+  const untilSteps = new Function("V", `const UNTIL_END = ${src[1]}; return ${src[2]};`)(V);
+  const s = untilSteps(21);
+  assert.equal(s[0], 23); assert.equal(s[1], 23.5); assert.equal(s[s.length - 1], 29); assert.equal(s.length, 13);
+  assert.equal(untilSteps(24)[0], 25);   // 술집(평소 자정 마감)은 새벽 1시부터
+  assert.ok(js.includes("data-biguntil") && js.includes("return untilSteps(close);") && js.includes("const opts = untilSteps(c);"), "행사 카드·#extendUntil·#untilSel 이 같은 목록");
+  assert.ok(js.includes("행사 밤은 행사 끝나고 2시간") && js.includes("const bigMinUntil"));   // 12-19 03:50 사장님: 행사 밤 최소 = 행사 끝 + 2시간(23시보다 이르면 23시)
+});
