@@ -723,7 +723,7 @@ function renderStore() {
       <div class="bignum">약 ${man(e.total)}<span>원</span></div>
     </div>
     <div class="hours-list">${hourRows(e)}</div>
-    <p class="calc-note">예상 매출 = ${e.refHour != null ? `지난밤 ${HL(e.refHour)}~${HL(e.refHour + 1)} 매출 ${man(e.refSales)}원 × (내일 그 시간 예상 손님 지수 ÷ 그때 실측 지수 ${e.refIdx})` : `평소 밤 한 시간 매출 ${man(e.refSales)}원 × 그 시간 예상 손님 지수 ÷ 100`}${e.refPop ? ` · 그때 유동인구 약 ${Number(e.refPop).toLocaleString("ko-KR")}명` : ""}<br>연장영업 뒤 매출을 넣어 기록이 쌓이면 그 기록을 토대로 예상 매출을 추천해 드려요 · 지금은 처음 쓰는 가게 기준</p>
+    <p class="calc-note">근거: ${e.refHour != null ? `지난밤 ${HL(e.refHour)}~${HL(e.refHour + 1)} 매출 ${man(e.refSales)}원 × 내일 손님 지수 ÷ 그때 지수 ${e.refIdx}` : `평소 한 시간 매출 ${man(e.refSales)}원 × 손님 지수 ÷ 100`}</p>
     <div class="how"><b>${mdw(date)} 밤을 이렇게 보는 이유</b>${reasonList(reasonsFor(date, a, tmr))}</div>
     <div class="pledgebox">
       ${tmr && mode === "usual" ? `<p class="rec-line"><b>오늘 권장 ${recN()}곳</b> · 오늘 이미 ${a.pledge.count}곳 신청 · 1곳이어도 신청할 수 있어요</p>` : ""}

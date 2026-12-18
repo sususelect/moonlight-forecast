@@ -434,3 +434,12 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
   .g-evchip { width:146px; }
   .g-mode { font-size:13px; }
 }
+
+/* 12-19 06:05 사장님: 회색 설명 줄은 빼고 요약만 */
+.g-sec-sub, .g-ext-why, .g-alleycard-full, .g-noformed-s, .g-promo-desc, .g-promo-foot, .g-evrow-detail { display:none !important; }
+
+/* 12-19 06:1x 사장님: 이미지 중심 — 맨 위 밤 골목 사진 */
+.g-hero { position:relative; height:150px; display:flex; align-items:flex-end; padding:16px; background:linear-gradient(rgba(20,18,32,.15),rgba(20,18,32,.7)),url(/hero.jpg) center 55%/cover no-repeat; color:#fff; }
+.g-hero b { font-size:22px; font-weight:800; letter-spacing:-.02em; text-shadow:0 1px 6px rgba(0,0,0,.5); }
+.g-hero small { position:absolute; right:8px; top:6px; font-size:10px; color:rgba(255,255,255,.75); }
+@media (min-width: 900px) { .g-hero { height:220px; padding:24px 32px; } .g-hero b { font-size:30px; } }

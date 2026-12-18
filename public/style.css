@@ -1242,3 +1242,10 @@ details.big-sales > small { display:block; margin-top:4px; }
 .how-calc > summary { cursor:pointer; font-weight:700; color:var(--ink); min-height:32px; display:flex; align-items:center; }
 .how-calc ul { margin:6px 0 2px; padding-left:18px; color:var(--mute); }
 .how-calc li b { color:var(--ink); margin-right:6px; }
+
+/* 12-19 06:05 사장님: 회색 설명 줄은 빼고 요약만 */
+.sec-head > p, .mode-desc, .qh, .apply-desc, .kv-hint, .kv-line, .dawn-note, .more-div p, .ex-state .ex-note, .how small, .rec-line, .login-card .sub { display:none !important; }
+
+/* 12-19 06:1x 사장님: 이미지 중심 — 첫 화면에 밤 골목 사진(Unsplash, Aleksandr Artiushenko) */
+.hero { background:linear-gradient(rgba(29,27,46,.72),rgba(29,27,46,.80)),url(/hero.jpg) center 55%/cover no-repeat, var(--night); }
+.hero::after { content:"사진: Unsplash, Aleksandr Artiushenko"; position:absolute; right:12px; bottom:8px; font-size:11px; color:rgba(244,238,246,.6); }

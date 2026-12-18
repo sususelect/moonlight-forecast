@@ -134,7 +134,7 @@ step("시각 확인", "ok", GO ? `지금 ${kst()}, 마감 ${DEADLINE}` : "연습
   else step("정적판: 밤 실제 기록", "warn", `빈칸 ${missing.length}칸 (${missing.slice(0, 3).join(", ")}…)${GO ? " — --force 로 올림" : " — 연습이라 계속, 04:00엔 채워져 있어야 함"}`);
 
   const files = listFiles(DIST);
-  const bad = files.filter((f) => /(^|\/)(state\.json|raw\/|\.env|.*key.*|\.vercel_token)/i.test(f.file) || !/\.(html|js|mjs|css|json)$/.test(f.file));
+  const bad = files.filter((f) => /(^|\/)(state\.json|raw\/|\.env|.*key.*|\.vercel_token)/i.test(f.file) || !/\.(html|js|mjs|css|json|jpg)$/.test(f.file)); // jpg = 12-19 06:1x 첫 화면 사진(hero.jpg)
   if (bad.length) step("정적판: 올리면 안 되는 파일", "fail", bad.map((f) => f.file).join(", "));
   for (const need of ["index.html", "app.js", "bundle.json", "calendar.json", "style.css", "lib/core.mjs", "lib/view.mjs"])
     if (!files.some((f) => f.file === need)) step("정적판: 필요한 파일", "fail", `${need} 없음`);
