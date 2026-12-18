@@ -83,7 +83,17 @@ function renderMapTab() {
         <path d="M10 70 H290 M10 150 H290 M80 10 V210 M200 10 V210" stroke="#1f2445" stroke-width="14" fill="none"/>
         <path d="M10 70 H290 M10 150 H290 M80 10 V210 M200 10 V210" stroke="#2b3160" stroke-width="1" stroke-dasharray="4 6" fill="none"/>
         ${dots}
-      </svg></div>`;
+      </svg>
+      <div class="placelist">
+        <div class="note">지도 앱 가게 목록에 이렇게 보입니다 (지금은 '영업 중·영업 종료'만 표시 → '연장영업' 추가, 지도 앱과 선발 뒤 협의)</div>
+        ${stores.filter((s) => s.pledged).slice(0, 5).map((s) => {
+          const on = a.pledge.formed;
+          const close = s.usualClose || 21;
+          return `<div class="place"><b>${tagName(s)}</b>
+            ${on ? `<span class="ext">연장영업</span><span class="sub">당일 밤 ${s.until || 24}:00까지 · 평소 ${close}:00 종료</span>`
+                 : `<span class="closed">영업 종료 예정 ${close}:00</span><span class="sub">연장 약속 ${a.pledge.count}/${V.min}곳</span>`}</div>`;
+        }).join("")}
+      </div></div>`;
   }).join("");
 }
 
@@ -182,6 +192,19 @@ $("#reset").onclick = async () => {
   if (!confirm("시연을 처음 상태(예시 가게 8곳)로 되돌릴까요?")) return;
   V = await api("/api/reset", {}); myId = null; localStorage.removeItem("moon.store"); render();
 };
+
+// 이번 주·다음 주 밤 달력 (실측 2일 + 시뮬레이션(E))
+async function renderCalendar() {
+  try {
+    const c = await (await fetch("/calendar.json", { cache: "no-store" })).json();
+    const cell = (v) => { if (v == null) return `<td class="na">-</td>`; const b = bucket(v); return `<td><span class="tag ${b.key}">${v}</span></td>`; };
+    $("#calendar").innerHTML = `<h3>📅 ${esc(c.title)}</h3>
+      <table class="caltab"><thead><tr><th>날짜</th>${c.areas.map((a) => `<th>${esc(a)}</th>`).join("")}<th>이유</th></tr></thead><tbody>
+      ${c.days.map((d) => `<tr class="${d.kind || "none"}${d.star ? " star" : ""}"><td>${d.star ? "★ " : ""}${d.d}(${d.w})${d.kind === "sim" ? "<sup>E</sup>" : ""}</td>${d.v.map(cell).join("")}<td class="why">${esc(d.why)}</td></tr>`).join("")}
+      </tbody></table><div class="note">${esc(c.note)}</div>`;
+  } catch { $("#calendar").hidden = true; }
+}
+renderCalendar();
 
 async function tick() { try { V = await api("/api/state"); render(); } catch (e) { console.error(e); } }
 await detectMode();

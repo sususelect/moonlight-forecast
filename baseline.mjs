@@ -6,6 +6,7 @@
 // 칸 이름(기준일ID·시간대구분·행정동코드·총생활인구수)으로 찾음. UTF-8이 아니면 EUC-KR로 다시 읽음.
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -59,6 +60,51 @@ export function buildBaseline(rows, conf = cfg, weeks = 8) {
   return out;
 }
 
+// 섞은 기준값(사장님 12-18 "바꾸기"): 생활인구는 주민까지 세서 밤 모양이 실시간 도시데이터(방문객 위주)와 다름
+// → 평소 밤 모양 = 직접 수집한 실시간 기록(본선 밤 전날까지)의 h시÷15시, 요일 차이만 생활인구(목표 요일 ÷ 그 기록 요일)로 맞춤
+//   기준값(h) = 생활인구 목표요일 15시 × 평균_d[ 기록_d(h)/기록_d(15) × (생활T(h)/생활T(15)) ÷ (생활W_d(h)/생활W_d(15)) ]
+export function readLogDays(logDir, area, beforeDay) {
+  const file = fs.readdirSync(logDir).filter((f) => f.endsWith(`_${area.name}.jsonl`)).sort();
+  const per = {}; // 날짜 -> 시 -> [값]
+  for (const f of file) for (const line of fs.readFileSync(path.join(logDir, f), "utf8").split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let r; try { r = JSON.parse(line); } catch { continue; }
+    const day = r.time?.slice(0, 10), h = Number(r.time?.slice(11, 13));
+    const v = (Number(r.ppl_min) + Number(r.ppl_max)) / 2;
+    if (!day || day >= beforeDay || !Number.isFinite(v)) continue;
+    ((per[day] ||= {})[h] ||= []).push(v);
+  }
+  const out = {};
+  for (const [day, hs] of Object.entries(per)) {
+    const avg = {}; for (const [h, v] of Object.entries(hs)) avg[h] = v.reduce((x, y) => x + y, 0) / v.length;
+    if ([15, 18, 19, 20, 21, 22, 23].every((h) => avg[h])) out[day] = avg; // 15시와 밤이 다 있는 날만
+  }
+  return out;
+}
+
+export function mixWithLog(rows, logDir, conf = cfg) {
+  const target = buildBaseline(rows, conf);
+  const KOR = "일월화수목금토";
+  const out = { ...target, days: { ...target.days }, logDays: {} };
+  const used = new Set();
+  for (const a of conf.areas) {
+    const logs = readLogDays(logDir, a, conf.night);
+    const T = target[a.id], ratios = {};
+    for (const [day, city] of Object.entries(logs)) {
+      const wd = Object.keys(WD).find((k) => WD[k] === new Date(day + "T00:00:00").getDay());
+      const W = buildBaseline(rows, { ...conf, weekday: wd })[a.id];
+      for (let h = 15; h < 24; h++) (ratios[h] ||= []).push((city[h] / city[15]) * (T[h] / T[15]) / (W[h] / W[15]));
+      used.add(day);
+    }
+    out.logDays[a.id] = Object.keys(logs).sort();
+    if (!out.logDays[a.id].length) continue; // 기록이 없으면 생활인구만
+    for (let h = 15; h < 24; h++) out[a.id][h] = Math.round(T[15] * ratios[h].reduce((x, y) => x + y, 0) / ratios[h].length);
+  }
+  const ds = [...used].sort();
+  if (ds.length) out.madeFrom = `평소 밤 모양 = 서울시 실시간 도시데이터 직접 수집(${ds.map((d) => d.slice(5) + "(" + KOR[new Date(d + "T00:00:00").getDay()] + ")").join("·")}) · 요일 보정 = ${target.madeFrom}`;
+  return out;
+}
+
 // 예비: fetch_baseline.py 가 받은 baseline_raw.json({source,from,to,data:{동:{요일0=월:{"15":[…]}}}}) → 같은 모양
 export function fromRaw(raw, conf = cfg) {
   const wd = String((WD[conf.weekday] + 6) % 7); // 파이썬 weekday: 월=0
@@ -77,9 +123,13 @@ export function fromRaw(raw, conf = cfg) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const files = process.argv.slice(2);
-  if (!files.length) { console.log("쓰는 법: node baseline.mjs <생활인구 csv> [csv…] | --raw <baseline_raw.json>"); process.exit(1); }
-  const b = files[0] === "--raw" ? fromRaw(JSON.parse(fs.readFileSync(files[1], "utf8"))) : buildBaseline(files.flatMap(readCsv));
+  let files = process.argv.slice(2);
+  let logDir = null;
+  const mi = files.indexOf("--mix");
+  if (mi >= 0) { logDir = files[mi + 1] || path.join(os.homedir(), "seoul_citydata"); files = files.filter((_, i) => i !== mi && i !== mi + 1); }
+  if (!files.length) { console.log("쓰는 법: node baseline.mjs <생활인구 csv> [csv…] [--mix <수집 기록 폴더>] | --raw <baseline_raw.json>"); process.exit(1); }
+  const b = files[0] === "--raw" ? fromRaw(JSON.parse(fs.readFileSync(files[1], "utf8")))
+    : logDir ? mixWithLog(files.flatMap(readCsv), logDir) : buildBaseline(files.flatMap(readCsv));
   console.log(b.madeFrom);
   fs.writeFileSync(path.join(ROOT, "data", "baseline.json"), JSON.stringify(b, null, 2));
   for (const a of cfg.areas) console.log(a.label, "쓴 날짜", (b.days[a.id] || []).length + "일", "15시", b[a.id]?.[15] ?? "-", "22시", b[a.id]?.[22] ?? "-");

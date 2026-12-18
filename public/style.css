@@ -49,3 +49,20 @@ td.plus { color:var(--ok); } td.minus { color:var(--low); }
 .intro { padding:12px 18px; border-bottom:1px solid var(--line); font-size:14px; }
 .intro ol { margin:6px 0 0; padding-left:20px; color:var(--sub); font-size:13px; }
 .intro ol b { color:var(--text); }
+/* 지도 앱 표시 예시 (연장영업 표시) */
+.placelist { margin-top:10px; border-top:1px solid #23284d; padding-top:8px; }
+.place { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding:7px 2px; border-bottom:1px dashed #23284d; font-size:13px; }
+.place b { color:#e6e8ff; }
+.place .ext { background:#ffd66b; color:#1a1530; font-weight:800; border-radius:6px; padding:1px 7px; font-size:12px; }
+.place .closed { color:#ff9b8a; font-size:12px; }
+.place .sub { color:var(--sub); font-size:12px; }
+/* 이번 주·다음 주 밤 달력 */
+.cal { margin-bottom:14px; }
+.caltab { width:100%; border-collapse:collapse; font-size:13px; }
+.caltab th, .caltab td { padding:5px 4px; border-bottom:1px solid #23284d; text-align:left; }
+.caltab td:first-child { white-space:nowrap; }
+.caltab .why { color:var(--sub); font-size:12px; }
+.caltab .na { color:#4b5180; }
+.caltab tr.real td:first-child { color:#ffd66b; font-weight:700; }
+.caltab tr.star { background:rgba(255,214,107,.08); }
+.caltab sup { font-size:9px; color:var(--sub); margin-left:2px; }
