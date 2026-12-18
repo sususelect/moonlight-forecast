@@ -1,0 +1,13 @@
+{
+  "note": "시연용 예시 가게(가상, 실제 가게 아님 — 화면에 '가상' 표시). 심사위원이 가게를 하나 더 만들어 '내일 연장'을 누르면 성수동카페거리가 5곳이 되어 약속이 성립하게 4곳을 미리 동의로 둠",
+  "stores": [
+    { "id": "e1", "sample": true, "name": "예시 와인바 A", "kind": "주점", "area": "POI068", "x": 10, "y": 30, "usualNightSales": 180000, "costRate": 35, "laborPerHour": 25000, "extraPerHour": 8000, "usualClose": 22, "pledged": true, "until": 24 },
+    { "id": "e2", "sample": true, "name": "예시 파스타 B", "kind": "음식점", "area": "POI068", "x": 28, "y": 44, "usualNightSales": 150000, "costRate": 38, "laborPerHour": 22000, "extraPerHour": 7000, "usualClose": 21, "pledged": true, "until": 23 },
+    { "id": "e3", "sample": true, "name": "예시 이자카야 C", "kind": "주점", "area": "POI068", "x": 45, "y": 16, "usualNightSales": 210000, "costRate": 33, "laborPerHour": 30000, "extraPerHour": 9000, "usualClose": 22, "pledged": true, "until": 24 },
+    { "id": "e4", "sample": true, "name": "예시 디저트 D", "kind": "카페", "area": "POI068", "x": 16, "y": 62, "usualNightSales": 90000, "costRate": 30, "laborPerHour": 15000, "extraPerHour": 5000, "usualClose": 21, "pledged": true, "until": 23 },
+    { "id": "e5", "sample": true, "name": "예시 국밥 E", "kind": "음식점", "area": "POI068", "x": 56, "y": 54, "usualNightSales": 70000, "costRate": 40, "laborPerHour": 20000, "extraPerHour": 6000, "usualClose": 21, "pledged": false },
+    { "id": "e6", "sample": true, "name": "예시 호프 F", "kind": "주점", "area": "POI025", "x": 28, "y": 38, "usualNightSales": 160000, "costRate": 36, "laborPerHour": 24000, "extraPerHour": 7000, "usualClose": 22, "pledged": true, "until": 24 },
+    { "id": "e7", "sample": true, "name": "예시 수제버거 G", "kind": "음식점", "area": "POI025", "x": 50, "y": 46, "usualNightSales": 110000, "costRate": 37, "laborPerHour": 20000, "extraPerHour": 6000, "usualClose": 21, "pledged": true, "until": 23 },
+    { "id": "e8", "sample": true, "name": "예시 카페 H", "kind": "카페", "area": "POI025", "x": 66, "y": 34, "usualNightSales": 60000, "costRate": 30, "laborPerHour": 15000, "extraPerHour": 5000, "usualClose": 21, "pledged": false }
+  ]
+}

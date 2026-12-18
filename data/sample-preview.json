@@ -1,0 +1,20 @@
+{
+  "night": "2026-12-18",
+  "kind": "preview",
+  "madeAt": "예시",
+  "sample": true,
+  "source": "예시 데이터 — 실제 수집 전(숫자는 화면 확인용으로 지어낸 값)",
+  "areas": {
+    "POI068": {
+      "label": "성수동카페거리", "eventsTonight": 2, "rainKnown": false,
+      "events": [{ "name": "예시 팝업 행사", "period": "2026-12-18~2026-12-21", "place": "성수동" }, { "name": "예시 공연", "period": "2026-12-18~2026-12-18", "place": "성수동" }],
+      "hours": { "18": { "rain": null, "index": 100 }, "19": { "rain": null, "index": 100 }, "20": { "rain": null, "index": 100 },
+                 "21": { "rain": null, "index": 120 }, "22": { "rain": null, "index": 120 }, "23": { "rain": null, "index": 100 } }
+    },
+    "POI025": {
+      "label": "뚝섬역", "eventsTonight": 0, "rainKnown": false, "events": [],
+      "hours": { "18": { "rain": null, "index": 100 }, "19": { "rain": null, "index": 100 }, "20": { "rain": null, "index": 100 },
+                 "21": { "rain": null, "index": 100 }, "22": { "rain": null, "index": 100 }, "23": { "rain": null, "index": 100 } }
+    }
+  }
+}

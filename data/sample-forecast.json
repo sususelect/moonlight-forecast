@@ -1,0 +1,25 @@
+{
+  "night": "2026-12-18",
+  "madeAt": "예시",
+  "sample": true,
+  "source": "예시 데이터 — 실제 수집 전(숫자는 화면 확인용으로 지어낸 값)",
+  "areas": {
+    "POI068": {
+      "label": "성수동카페거리", "nowPop": 21000, "nowAt": "예시", "congest": "보통", "eventsTonight": 1,
+      "events": [{ "name": "예시 팝업 행사", "period": "2026-12-18~2026-12-21", "place": "성수동" }],
+      "hours": {
+        "18": { "pop": 23500, "rain": 10, "index": 104 }, "19": { "pop": 22000, "rain": 10, "index": 110 },
+        "20": { "pop": 19500, "rain": 10, "index": 118 }, "21": { "pop": 17000, "rain": 10, "index": 131 },
+        "22": { "pop": 14500, "rain": 20, "index": 126 }, "23": { "pop": 11000, "rain": 20, "index": 112 }
+      }
+    },
+    "POI025": {
+      "label": "뚝섬역", "nowPop": 15000, "nowAt": "예시", "congest": "보통", "eventsTonight": 0, "events": [],
+      "hours": {
+        "18": { "pop": 16500, "rain": 10, "index": 101 }, "19": { "pop": 15500, "rain": 10, "index": 103 },
+        "20": { "pop": 13500, "rain": 10, "index": 99 }, "21": { "pop": 11500, "rain": 10, "index": 108 },
+        "22": { "pop": 9500, "rain": 20, "index": 96 }, "23": { "pop": 7000, "rain": 20, "index": 84 }
+      }
+    }
+  }
+}
