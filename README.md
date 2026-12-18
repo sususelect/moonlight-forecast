@@ -30,6 +30,7 @@ node server.mjs
 ## 인터넷 정적판 (대회 제출용 시연 주소 — 로그인 없음)
 - 대회 규칙: 시연 주소는 심사위원·참가자가 로그인 없이 바로 써 볼 수 있어야 하고, 12-19 07:00 뒤엔 고치면 실격
 - `node build-static.mjs` → `dist/` (화면 + 계산 + bundle.json). Vercel 등에 dist 폴더를 그대로 올림
+- 시연 주소: **https://moonlight-forecast.vercel.app** (Vercel 프로젝트 moonlight-forecast, 12-17 첫 배포 — 깃 연결 없음, dist 파일을 직접 올림)
 - 정적판은 서버가 없어 가게 동의 상태가 **보는 사람 브라우저마다 따로** 저장됨(예시 4곳 동의 + 내가 누르면 5곳 성립). 여러 휴대폰이 같은 상태를 보는 시연은 노트북 서버(`node server.mjs`)로
 - 화면 아래에 자료 출처·수집 기간이 자동으로 찍힘(규칙: 미리 수집한 데이터는 출처와 수집 기간 표시)
 - **12-19 06:30 마지막 배포**: 밤새 모은 preview·forecast·actuals 가 있는 상태로 다시 build → 올림. 그 뒤 손대지 않음
@@ -38,7 +39,9 @@ node server.mjs
 
 ## 실제 데이터 넣기 (본선)
 - 집 노트북 예약 `hq-seoul-citydata-10min`(hq/tools/seoul_citydata_collect.py, 10분마다, 12-19 13:00 끝)이 `~/seoul_citydata/*.jsonl` 에 쌓는 기록을 그대로 씀 → 15시에 손으로 돌릴 것 없음
-1. 평소 기준값(한 번): 열린데이터광장 "행정동 단위 서울 생활인구(내국인)" '26.11. csv 받기 → `node baseline.mjs LOCAL_PEOPLE_DONG_202611.csv`
+1. 평소 기준값(한 번, **12-17 끝남** — data/baseline.json): 열린데이터광장 OA-23016 `250_LOCAL_RESD_ADMDONG_202611.zip`(날짜별 csv 30개, EUC-KR, 내용 줄은 세미콜론) 풀어서 → `node baseline.mjs <풀린 폴더>/*.csv`
+   - 결과: 성수동카페거리 15시 54,666 · 22시 33,592 / 뚝섬역 15시 89,168 · 22시 39,689
+   - 생활인구 API(SPOP_LOCAL_RESD_DONG)는 12-17에도 '26.7.31.까지만 있음 → 11월은 파일로만 받을 수 있음
    - config.json `baseMonth: "202611"` → 11월 금요일(06·13·20·27) 같은 시간대 평균(결정 12-16)
    - 못 받았으면 예비: `node baseline.mjs --raw ..\..\docs\공모전\서울야간경제_본선\시연\baseline_raw.json`(6~7월 8주, 여름 모양 — 화면 출처에 '예비'로 찍힘)
 2. 아무 때나(여러 번 돌려도 됨): `node collect.mjs from-log` → 전날(12-17) 15시 앞뒤 90분 기록 → preview.json, 당일(12-18) 15시 → forecast.json, 12-18 18~23시 → actuals.json
