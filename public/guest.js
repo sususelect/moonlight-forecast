@@ -26,8 +26,8 @@ const getJson = async (u) => { try { const r = await fetch(u, { cache: "no-store
 const kindOf = (k) => { const s = String(k || ""); if (KINDS[s]) return s; if (/주점|술|바|호프|포차|이자카야|펍|와인/.test(s)) return "술집"; if (/카페|디저트|커피|베이커리/.test(s)) return "카페"; return "식당"; };
 const busy = (v) => (v == null ? { key: "none", label: "자료 없음" } : v >= 115 ? { key: "high", label: "붐빔" } : v >= 85 ? { key: "mid", label: "보통" } : { key: "low", label: "한산" });
 const shortH = (h) => (h === 24 ? "0시" : h > 24 ? `${h - 24}시` : `${h}시`);
-// 마감 시각 글자: 23 → 밤 11시, 24 → 자정, 26 → 새벽 2시
-const untilLabel = (h) => (h == null ? "" : h === 24 ? "자정" : h > 24 ? `새벽 ${h - 24}시` : h >= 18 ? `밤 ${h - 12}시` : `${h}시`);
+// 마감 시각 글자: 20 → 저녁 8시, 23 → 밤 11시, 24 → 자정, 25 → 새벽 1시, 28 → 새벽 4시
+const untilLabel = (h) => (h == null ? "" : h === 24 ? "자정" : h > 24 ? `새벽 ${h - 24}시` : h >= 21 ? `밤 ${h - 12}시` : h >= 18 ? `저녁 ${h - 12}시` : `${h}시`);
 // "02:00" 같은 글자여도 밤 시각(26)으로
 const toNightH = (u) => { if (u == null || u === "") return null; if (typeof u === "number") return u; const m = String(u).match(/(\d{1,2})(?::(\d{2}))?/); if (!m) return null; const h = Number(m[1]); return h < 12 ? h + 24 : h; };
 const pad = (n) => String(n).padStart(2, "0");
@@ -77,9 +77,36 @@ async function loadAll() {
   // 인터넷 정적판이면 bundle.json 이 있음 → 없을 때만 노트북 서버(/api/state)로
   B = await getJson("/bundle.json");
   if (!B) { SV = await getJson("/api/state"); if (SV?.areas) MODE = "server"; else SV = null; }
-  const [ev, big] = await Promise.all([getJson("/events.json"), getJson("/big-events.json")]);
+  const [ev, big, al] = await Promise.all([getJson("/events.json"), getJson("/big-events.json"), getJson("/alleys.json")]);
   EVT = ev?.events || [];
   BIG = big?.events || [];
+  EXT_RAW = Array.isArray(al?.alleys) ? al.alleys : [];
+}
+// 확장 골목(alleys.json): 아직 가게 약속이 없는 '예정' 골목. 기준 행사(why)만 작은 글로 보여 줌. 성수 2곳(실측)과 겹치는 것은 뺌
+let EXT_RAW = [];
+const extAlleys = () => EXT_RAW.filter((x) => x.id && x.label && !AREAS.some((a) => a.id === x.id)).map((x) => ({
+  id: x.id, label: x.label, short: x.short || x.label, why: String(x.why || "").trim(),
+  hours: Object.fromEntries(NIGHT.filter((h) => x.hours?.[h]?.index != null).map((h) => [h, { index: x.hours[h].index }])),
+  nowPop: Number(x.nowPop) || null, nowAt: x.nowAt || "", congest: x.congest || "",
+}));
+const extWhy = (x) => (x.why ? `<small class="g-ext-why">행사: ${esc(x.why)}</small>` : "");
+// 예정 골목의 지금 상태 한 줄: 시간별 지수가 전부 비면 "오늘 밤 예보는 18시 이후(예정) · 지금 N명", 있으면 "자정 뒤 붐빔 · 지금 N명(보통)"
+function extNow(x) {
+  const now = x.nowPop ? `<span class="nw">지금 ${x.nowPop.toLocaleString("ko-KR")}명${x.congest ? `(${esc(x.congest)})` : ""}</span>` : "";
+  const lb = lateBusy(x);
+  const head = lb.key === "none" ? "오늘 밤 예보는 18시 이후(예정)" : `자정 뒤 ${lb.label}`;
+  return `<small class="g-ext-now">${[head, now].filter(Boolean).join(" · ")}</small>`;
+}
+// ① 아래쪽: 앞으로 켜질 행사 골목(예정) 칩 — 짧은 이름(short)으로, 고를 수는 없음
+function renderExt() {
+  const list = extAlleys(), sec = $("#gExtSec");
+  sec.hidden = !list.length;
+  $("#gExtList").innerHTML = list.map((x) => `<li class="g-chip ext" style="--h:${hueOf(x.id)}">
+      <span class="g-chip-top"><span class="g-chip-tag">예정</span></span>
+      <b>${esc(x.short)}</b>
+      ${extNow(x)}
+      ${extWhy(x)}
+    </li>`).join("");
 }
 // ① 머리글의 큰 행사 1~2건: 날짜가 확정된 것(YYYY-MM-DD) 가운데 오늘 열리는 것 → 가까운 순. 날짜가 어림인 것은 안 보여 줌
 let BIG = [];
@@ -94,16 +121,18 @@ function bigSoon(n = 2) {
 function renderBig() {
   const box = $("#gBig"), items = bigSoon();
   box.hidden = !items.length;
+  // 행사 하나에 골목 2~3개: 성수 행사(area 가 실측 골목)면 성수 두 골목 모두. 성립한 골목만 누를 수 있고, 성립 전은 회색 '모집 중 4/5'
   box.innerHTML = items.length ? `<p class="g-big-h">행사 끝나고 갈 골목</p><ul class="g-big-list">${items.map((e) => {
-    const a = areaById(e.area), formed = !!a?.pledge?.formed;
-    const go = formed && e.on ? `data-go-area="${esc(a.id)}"` : `data-go-tab="open"`;
-    return `<li><button type="button" class="g-big-item${e.on ? " on" : ""}" ${go}>
-        <span class="g-big-when">${esc(e.when)}</span>
-        <span class="g-big-b"><b>${esc(e.name)}</b><small>${esc(e.place || "")}</small></span>
-        <span class="g-big-go">${esc(e.areaLabel || a?.label || "")}${formed ? " →" : ""}</span>
-      </button></li>`; }).join("")}</ul>` : "";
+    const as = areaById(e.area) ? AREAS : [];
+    const alleys = as.length ? as.map((a) => a.pledge.formed && eventAreas().some((x) => x.id === a.id)
+      ? `<button type="button" class="g-big-go" data-go-area="${esc(a.id)}">${esc(a.label)} →</button>`
+      : `<span class="g-big-wait">${esc(a.label)} <small>모집 중 ${a.pledge.count}/${PLEDGE_MIN}</small></span>`).join("")
+      : `<span class="g-big-wait">${esc(e.areaLabel || "")}</span>`;
+    return `<li class="g-big-item${e.on ? " on" : ""}">
+        <div class="g-big-main"><span class="g-big-when">${esc(e.when)}</span><span class="g-big-b"><b>${esc(e.name)}</b><small>${esc(e.place || "")}</small></span></div>
+        <div class="g-big-alleys"><span class="g-big-al">끝나고 갈 골목:</span>${alleys}</div>
+      </li>`; }).join("")}</ul>` : "";
   box.querySelectorAll("[data-go-area]").forEach((b) => b.onclick = () => { setArea(b.dataset.goArea); $("#g-stores").scrollIntoView({ behavior: "smooth", block: "start" }); });
-  box.querySelectorAll("[data-go-tab]").forEach((b) => b.onclick = () => setTab(b.dataset.goTab));
 }
 const tonight = () => (SV?.night || B?.cfg?.night || new Date().toISOString().slice(0, 10));
 
@@ -192,43 +221,25 @@ function seatOfFn() {
 }
 const storePos = (s, a, i) => (s.lat && s.lng ? [s.lat, s.lng] : [a.center[0] + (45 - (s.y ?? 50 - i * 4)) * 0.00004, a.center[1] + ((s.x ?? 30 + i * 6) - 38) * 0.000055]);
 
-// ① 골목의 '오늘 밤 늦게까지 여는 가게' 목록(지도·목록 공용)
-//   사장님 12-19: 골목 약속이 성립(PLEDGE_MIN곳, 모두 최소 연장 시각까지)되기 전에는 연장 가게를 ①에 내지 않음.
-//   성립되면 '연장 확정'(open). 약속 없이 남은 자리만 알린 가게(술집처럼 원래 늦게 여는 곳)는 평소 마감(usual)으로 그대로.
+// 손님 화면에 나오는 가게 = 실제로 연장을 신청한 가게(moon.state.v2 또는 서버 상태의 pledged)뿐. 신청 안 한 가게(사장님 화면이 넣은 내 가게 포함)는 어디에도 안 나옴(사장님 12-19 02:35)
+// 오늘 마감 = 신청 시각과 평소 마감 가운데 늦은 쪽(평소 새벽 4시까지 여는 술집이 새벽 2시로 신청해도 새벽 4시). 평소 영업시간 자체는 손님에게 안 보여 줌
+function pledgedStore(s, a, i, seatOf) {
+  const kind = kindOf(s.kind), close = Number(s.usualClose) || KINDS[kind].close;
+  const pos = storePos(s, a, i), until = Math.max(Number(s.until) || close + 1, close);
+  return { id: s.id, name: s.name, kind, lat: pos[0], lng: pos[1], until, close: until, status: "open", seat: seatOf(s), area: a.id, areaName: a.short || a.label };
+}
+// ① 골목의 가게 목록(지도·목록 공용): 골목 약속이 성립(PLEDGE_MIN곳, 모두 최소 연장 시각까지)된 골목의 신청 가게만. 성립 전엔 빈 목록
 function storesOf(a) {
-  if (!a) return [];
+  if (!a || !a.pledge?.formed) return [];
   const seatOf = seatOfFn(), out = [];
-  a.allStores.forEach((s, i) => {
-    const seat = seatOf(s);
-    const on = pledgeOk(s) && a.pledge.formed;
-    if (s.pledged && !on) return; // 약속은 했지만 골목 약속이 아직 성립 전 → 안 냄
-    if (!s.pledged && !seat) return; // 약속도 남은 자리 정보도 없는 가게 → 안 냄
-    const kind = kindOf(s.kind), close = Number(s.usualClose) || KINDS[kind].close;
-    const pos = storePos(s, a, i);
-    const until = on ? Number(s.until) || close + 1 : close;
-    out.push({ id: s.id, name: s.name, kind, lat: pos[0], lng: pos[1], until, close: until, status: on ? "open" : "usual", seat, area: a.id, areaName: a.short || a.label });
-  });
+  a.allStores.forEach((s, i) => { if (pledgeOk(s)) out.push(pledgedStore(s, a, i, seatOf)); });
   return out.sort(storeOrder);
 }
-// ② 연장영업 가게(당번 약국 방식): 골목 약속 성립과 상관없이, 연장을 신청한 가게 + 평소 늦게 여는 술집. 골목 섞어서 한 곳씩
+// ② 연장영업 가게(당번 약국 방식): 골목 약속 성립과 상관없이, 연장을 신청한 가게를 골목 섞어서 한 곳씩
 function openStoresAll() {
   const seatOf = seatOfFn(), out = [];
-  for (const a of AREAS) a.allStores.forEach((s, i) => {
-    const kind = kindOf(s.kind), close = Number(s.usualClose) || KINDS[kind].close;
-    const ext = !!s.pledged && (Number(s.until) || 0) > close; // 연장 신청(평소 마감보다 늦게까지)
-    const lateBar = !s.pledged && kind === "술집" && close >= 23; // 평소 늦게 여는 술집
-    if (!ext && !lateBar) return;
-    const pos = storePos(s, a, i), until = ext ? Number(s.until) : close;
-    out.push({ id: s.id, name: s.name, kind, lat: pos[0], lng: pos[1], until, close: until, usual: close, status: ext ? "open" : "usual", seat: seatOf(s), area: a.id, areaName: a.short || a.label });
-  });
+  for (const a of AREAS) a.allStores.forEach((s, i) => { if (s.pledged) out.push(pledgedStore(s, a, i, seatOf)); });
   return out;
-}
-// 골목에서 같은 업종이 보통 몇 시에 닫는지: 가게(seed·이 기기 상태)의 usualClose 를 업종별 평균(반올림, 시 단위)·가장 늦은 시각으로. 값 없는 업종은 뺌
-const KIND_ORDER = ["식당", "술집", "카페"];
-function usualCloseOf(a) {
-  const by = {};
-  for (const s of a.allStores) { const h = Number(s.usualClose); if (!h) continue; (by[kindOf(s.kind)] ||= []).push(h); }
-  return KIND_ORDER.filter((k) => by[k]).map((k) => ({ kind: k, avg: Math.round(by[k].reduce((x, y) => x + y, 0) / by[k].length), max: Math.max(...by[k]) }));
 }
 const lastH = (s) => s.close ?? s.until ?? 0; // 확실히 여는 마지막 시각
 const passAfter = (s) => !AFTER || lastH(s) > AFTER.h;
@@ -268,7 +279,7 @@ document.querySelectorAll("[data-go-tab]").forEach((b) => b.onclick = () => setT
 // ── ① 행사 골목 ──
 function renderEventPane() {
   const formed = eventAreas();
-  renderBig();
+  renderBig(); renderExt();
   $("#gNoFormed").hidden = formed.length > 0;
   $("#gEventBody").hidden = formed.length === 0;
   if (!formed.length) return;
@@ -306,7 +317,7 @@ function latestOf(list) {
 // 연장 시각 글자: "5곳 모두 밤 11시까지 · 일부 새벽 2시까지"
 function untilText(a, list) {
   const { latest, openCount } = latestOf(list);
-  if (!latest) return list.length ? "평소 시간까지" : "늦게 여는 곳 아직 없음";
+  if (!latest) return "늦게 여는 곳 아직 없음";
   const base = minUntil();
   return `<span class="nw">${openCount}곳 모두 <b>${esc(untilLabel(base))}</b>까지</span>${latest > base ? ` · <span class="nw">일부 <b>${esc(untilLabel(latest))}</b>까지</span>` : ""}`;
 }
@@ -464,9 +475,9 @@ const seatBadge = (s, cls = "") => {
   const when = s.seat.at ? `${agoText(s.seat.at)}${old ? ", 오래됨" : " 갱신"}` : "";
   return `<span class="g-seat ${k.key}${old ? " old" : ""} ${cls}" title="${s.seat.at ? esc(hhmm(s.seat.at)) + " 갱신" : ""}"><i aria-hidden="true"></i><b>${esc(k.word)}</b>${when ? `<small>${esc(when)}</small>` : ""}</span>`;
 };
-// 술집은 보통 이미 늦게 여는 곳이라 '연장'이 아니라 '늦게 여는 곳'으로 보여 줌(타깃은 평소 21~23시에 닫는 식당)
-const statusWord = (s) => kindOf(s.kind) === "술집" ? (s.status === "open" ? "이미 늦게 여는 곳" : "평소 마감") : s.status === "open" ? "오늘 밤 연장 영업" : "평소 마감";
-const infoHtml = (s) => `<b>${esc(s.name)}</b><span>${esc(s.kind)}, ${esc(untilLabel(s.until))}까지${s.status === "usual" ? "(평소)" : ""}</span>${seatBadge(s)}`;
+// 가게 상태 글: 손님에겐 '오늘 밤 연장 영업'만(평소 몇 시 마감 같은 평소 영업시간은 안 보여 줌)
+const statusWord = () => "오늘 밤 연장 영업";
+const infoHtml = (s) => `<b>${esc(s.name)}</b><span>${esc(s.kind)}, 오늘 밤 ${esc(untilLabel(s.until))}까지</span>${seatBadge(s)}`;
 const kindIco = (k) => (k === "술집" ? "🍷" : k === "카페" ? "☕" : "🍜");
 const kindCls = (k) => (k === "술집" ? "bar" : k === "카페" ? "cafe" : "eat");
 const naverLink = (s) => `<a class="g-naver" href="https://map.naver.com/p/search/${encodeURIComponent(s.name)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.name)} 네이버 지도에서 검색(새 창)">네이버 지도에서 보기 ↗</a>`;
@@ -474,10 +485,7 @@ const naverLink = (s) => `<a class="g-naver" href="https://map.naver.com/p/searc
 function storeCard(s, { pool = [], alley = false, after = null, checked = false } = {}) {
   // ②: 자리 상태를 마지막으로 확인한 시각
   const chk = checked ? `<span class="g-store-chk">${s.seat?.at ? `마지막 확인 ${esc(hhmm(s.seat.at))}` : "확인 시각 없음"}</span>` : "";
-  // ②: 연장 가게(술집 아님)는 "평소 21시 마감 → 오늘 밤 밤 11시까지"로 평소 마감과 오늘 마감을 같이
-  const word = checked && s.status === "open" && s.kind !== "술집" && s.usual
-    ? `<span class="nw">평소 ${s.usual}시 마감</span> → <span class="nw">오늘 ${esc(untilLabel(s.until))}까지</span>`
-    : `<span class="nw">${esc(statusWord(s))}</span>`;
+  const word = `<span class="nw">${esc(statusWord(s))}</span>`;
   // 골목 이름은 따로 한 줄(구절 중간에서 줄이 안 끊기게)
   return `<li class="g-sli"><button type="button" class="g-store ${s.status}${openNow(s) ? "" : " closed"}" data-id="${esc(s.id)}">
       <span class="g-k ${kindCls(s.kind)}" aria-hidden="true">${kindIco(s.kind)}</span>
@@ -517,10 +525,12 @@ function applyAfter(key) {
   $("#g-stores").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function clearAfter() { AFTER = null; syncAfterChips(); renderList(); drawPins(); }
-// 오늘 밤 이 골목 행사(늦게 끝나는 순) + 끝 시각(모르면 22시로 봄)
+// 행사 하나는 골목 2~3개와 엮임(사장님 12-19): 실측 골목(성수 두 곳)은 한 묶음 — 어느 골목을 골라도 성수 행사가 다 보임
+const groupIds = (a) => (AREAS.some((x) => x.id === a.id) ? AREAS.map((x) => x.id) : [a.id]);
+// 오늘 밤 이 골목(묶음) 행사(늦게 끝나는 순) + 끝 시각(모르면 22시로 봄)
 function tonightEvents(a) {
-  const d = tonight();
-  return EVT.filter((e) => e.area === a.id && e.start <= d && d <= e.end && !(e.closed || []).includes(d))
+  const d = tonight(), ids = groupIds(a);
+  return EVT.filter((e) => ids.includes(e.area) && e.start <= d && d <= e.end && !(e.closed || []).includes(d))
     .map((e) => { const h = endH(e); const key = `ev:${e.id || e.name}`; const r = { key, name: e.name, h: h ?? 22, assumed: h == null, e }; EV_REG.set(key, r); return r; })
     .sort((x, y) => y.h - x.h);
 }
@@ -570,7 +580,7 @@ const evAfterBtn = (a, r) => {
 function renderEvents() {
   const a = curArea(), d = tonight();
   const on = tonightEvents(a);
-  const soon = EVT.filter((e) => e.area === a.id && e.start > d && e.start <= addDays(d, 7));
+  const ids = groupIds(a), soon = EVT.filter((e) => ids.includes(e.area) && e.start > d && e.start <= addDays(d, 7));
   const ico = (e) => EV_ICON[evKind(e.kind)] || "📍";
   const art = (e) => e.img
     ? `<img class="g-ev-img" src="${esc(e.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'g-ev-art',textContent:'${ico(e)}'}))">`
@@ -623,7 +633,7 @@ function renderPromo(boxSel, areaId, key) {
       <div class="g-sec-head"><h2 class="g-h2" id="${boxSel.slice(1)}H">행사 공동 홍보</h2><p class="g-sec-sub">행사와 함께 늦게까지 여는 가게 소식이에요.</p></div>
       <div class="g-promos">${items.map((x) => `<button type="button" class="g-promo" data-store="${esc(x.storeId || "")}">
           <span class="g-promo-tag">행사 공동 홍보</span>
-          <b>${esc(x.title)}</b>
+          <b>${esc(x.title)} <span class="g-ex-badge">(예시)</span></b>
           ${x.desc ? `<span class="g-promo-desc">${brText(x.desc)}</span>` : ""}
           <span class="g-promo-foot">${esc(x.who)}${x.until ? `${x.who ? " · " : ""}${esc(untilLabel(x.until))}까지` : ""}</span>
         </button>`).join("")}</div>
@@ -647,9 +657,17 @@ function openList() {
 }
 // ② 위쪽: 골목째 여는 곳(5곳 약속이 성립된 골목 전부, 행사 없어도) — 가게 수·자리 있는 곳·몇 시까지·지도 보기
 function renderOpenAlleys(rank) {
-  const formed = formedAreas().sort((x, y) => rank[x.id] - rank[y.id]);
-  $("#gOpenAlleysSec").hidden = !formed.length;
-  if (!formed.length) return;
+  const formed = formedAreas().sort((x, y) => rank[x.id] - rank[y.id]), ext = extAlleys();
+  $("#gOpenAlleysSec").hidden = !formed.length && !ext.length;
+  if (!formed.length && !ext.length) return;
+  $("#gOpenAlleysSub").innerHTML = formed.length ? "가게 5곳이 함께 늦게까지 여는 골목이에요." : "아직 오늘 밤 골목째 여는 곳은 없어요.<br>아래 골목은 행사 밤에 가게 5곳이 함께 열기로 하면 켜져요.";
+  // 예정 골목(확장 골목): 짧은 이름 + 긴 이름 + 기준 행사(why)
+  const extCards = ext.map((x) => `<li><div class="g-alleycard ext" style="--h:${hueOf(x.id)}">
+        <div class="g-alleycard-top"><span class="g-alleycard-tag">예정</span></div>
+        <b class="g-alleycard-name">${esc(x.short)}${x.short !== x.label ? ` <span class="g-alleycard-full">${esc(x.label)}</span>` : ""}</b>
+        ${extNow(x)}
+        ${extWhy(x)}
+      </div></li>`).join("");
   $("#gOpenAlleys").innerHTML = formed.map((a) => {
     const list = storesOf(a), open = list.filter((s) => s.status === "open"), nowN = open.filter(openNow).length, seatN = open.filter((s) => openNow(s) && hasSeat(s)).length;
     return `<li><div class="g-alleycard" style="--h:${hueOf(a.id)}">
@@ -662,6 +680,7 @@ function renderOpenAlleys(rank) {
         </div>
       </div></li>`;
   }).join("");
+  $("#gOpenExt").innerHTML = extCards;
   $("#gOpenAlleys").querySelectorAll("[data-alley-map]").forEach((b) => b.onclick = () => { OPEN_AREA = b.dataset.alleyMap; renderOpenPane(); $("#g-map2").scrollIntoView({ behavior: "smooth", block: "start" }); });
   $("#gOpenAlleys").querySelectorAll("[data-alley-list]").forEach((b) => b.onclick = () => { OPEN_AREA = b.dataset.alleyList; renderOpenPane(); $("#gOpenChips").scrollIntoView({ behavior: "smooth", block: "start" }); });
 }
@@ -675,13 +694,6 @@ function renderOpenPane() {
   $("#gOpenChips").innerHTML = [`<button type="button" data-a="all" class="${OPEN_AREA === "all" ? "on" : ""}" aria-pressed="${OPEN_AREA === "all"}">전체</button>`,
     ...alleys.map((a) => `<button type="button" data-a="${esc(a.id)}" class="${OPEN_AREA === a.id ? "on" : ""}" aria-pressed="${OPEN_AREA === a.id}">${esc(a.label)}</button>`)].join("");
   $("#gOpenChips").querySelectorAll("button").forEach((b) => b.onclick = () => { OPEN_AREA = b.dataset.a; renderOpenPane(); });
-  // 골목별 '같은 업종이 보통 몇 시에 닫는지' 한 줄('전체'면 골목마다, 자료 없는 골목은 생략). "그 뒤에도 여는 곳" = 식당 평소 마감(없으면 가장 이른 업종 마감) 뒤에도 지금 여는 가게 수
-  const usualAlleys = (OPEN_AREA === "all" ? alleys : alleys.filter((a) => a.id === OPEN_AREA)).map((a) => ({ a, rows: usualCloseOf(a) })).filter((x) => x.rows.length);
-  $("#gOpenUsual").innerHTML = usualAlleys.map(({ a, rows }) => {
-    const base = (rows.find((r) => r.kind === "식당") || rows.reduce((m, r) => (r.avg < m.avg ? r : m), rows[0])).avg;
-    const n = OPEN_ALL.filter((s) => s.area === a.id && openNow(s) && (s.until ?? 0) > base).length;
-    return `<li class="g-usual-row"><b class="g-usual-alley">${esc(a.label)}</b><span class="g-usual-kinds">${rows.map((r, i) => `<span class="nw">${esc(r.kind)} ${i === 0 ? "평소 마감 " : ""}${r.avg}시${r.max !== r.avg ? `(가장 늦은 ${r.max}시)` : ""}</span>`).join(" · ")}</span><span class="g-usual-n">그 뒤에도 여는 곳 <b>${n}</b></span></li>`;
-  }).join("");
   const list = openList(), now = list.filter(openNow), done = list.filter((s) => !openNow(s));
   $("#gOpenSum").innerHTML = now.length ? `<span>연장영업 중 <b>${now.length}</b>곳</span><span class="g-sum-seat">자리 있는 곳 <b>${now.filter(hasSeat).length}</b></span><span class="g-sum-time">지금 <b>${nowHHMM()}</b></span>${GEO ? `<span class="g-sum-geo">내 위치 기준</span>` : ""}` : "";
   $("#gOpenList").innerHTML = now.map((s) => storeCard(s, { pool: OPEN_ALL, alley: true, checked: true })).join("")

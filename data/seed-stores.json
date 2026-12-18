@@ -1,5 +1,5 @@
 {
-  "note": "먼저 신청한 가게 = 서울시 일반·휴게음식점 인허가 자료(real-stores.json)의 실제 가게 이름·업종·좌표를 빌린 예시(가게 동의 전, 전화·주소 없음). 심사위원이 가게를 하나 더 넣어 '내일 연장'을 누르면 성수동카페거리가 5곳이 되어 약속이 성립하게 4곳을 미리 동의로 둠. 칸: kind(식당·카페·술집) · lastHourSales(평소 마감 전 1시간 매출) · hourCost(한 시간 더 열 때 드는 돈) · 식당·카페는 23시까지, 술집은 새벽 3시(27)까지 · seat = 새벽 여유좌석 초기값",
+  "note": "먼저 신청한 가게 = 서울시 일반·휴게음식점 인허가 자료(real-stores.json)의 실제 가게 이름·업종·좌표를 빌린 예시(가게 동의 전, 전화·주소 없음). 심사위원이 가게를 하나 더 넣어 '내일 연장'을 누르면 성수동카페거리가 5곳이 되어 약속이 성립하게 4곳을 미리 동의로 둠. 칸: kind(식당·카페·술집) · lastHourSales(평소 마감 전 1시간 매출) · hourCost(한 시간 더 열 때 드는 돈) · 식당·카페는 23시까지, 술집은 새벽 3시(27)까지 · seat = 새벽 여유좌석 초기값 · usualClose = 실제 공개 영업시간(다이닝코드·가게 공식 링크·혼술맵, '26.12.19. 확인): 재즈엑스오버 00시 · 게방식당 21시 · 우야꼬 01시 · 브루잉 세레모니 20시 · 소바식당 21시 · 경지 혼술바 04시(출처 1곳) · 성수일미락 23시 · 뉴믹스커피 20시. 24 넘는 값 = 다음날 새벽(25=01시) · 12-19 02:40: 뚝섬역은 실제 가게 이름 5곳(경지 혼술바·성수일미락·을지로골뱅이·강남면옥(성수점)·삿포로 프리미엄 비어스탠드)이 이미 신청해 성립한 상태로 시연(가게 동의 전 예시, 추가 3곳 평소 마감은 가정). 성수동카페거리는 4곳 신청 → 심사위원이 신청하면 5곳 성립.",
   "stores": [
     {
       "id": "e1",
@@ -48,9 +48,9 @@
       "lastHourSales": 210000,
       "costRate": 33,
       "hourCost": 39000,
-      "usualClose": 24,
+      "usualClose": 25,
       "pledged": true,
-      "until": 26,
+      "until": 27,
       "seat": "만석",
       "lat": 37.543993,
       "lng": 127.053731
@@ -66,7 +66,7 @@
       "lastHourSales": 90000,
       "costRate": 30,
       "hourCost": 20000,
-      "usualClose": 21,
+      "usualClose": 20,
       "pledged": true,
       "until": 23,
       "seat": "여유",
@@ -76,7 +76,7 @@
     {
       "id": "e5",
       "sample": false,
-      "name": "서산식당",
+      "name": "소바식당",
       "kind": "식당",
       "area": "POI068",
       "x": 56,
@@ -86,8 +86,8 @@
       "hourCost": 26000,
       "usualClose": 21,
       "pledged": false,
-      "lat": 37.543663,
-      "lng": 127.057937
+      "lat": 37.543013,
+      "lng": 127.052105
     },
     {
       "id": "e6",
@@ -100,9 +100,9 @@
       "lastHourSales": 160000,
       "costRate": 36,
       "hourCost": 31000,
-      "usualClose": 24,
+      "usualClose": 28,
       "pledged": true,
-      "until": 26,
+      "until": 28,
       "seat": "여유",
       "lat": 37.546728,
       "lng": 127.044075
@@ -110,7 +110,7 @@
     {
       "id": "e7",
       "sample": false,
-      "name": "광주식당",
+      "name": "성수일미락",
       "kind": "식당",
       "area": "POI025",
       "x": 50,
@@ -118,12 +118,12 @@
       "lastHourSales": 110000,
       "costRate": 37,
       "hourCost": 26000,
-      "usualClose": 21,
+      "usualClose": 23,
       "pledged": true,
-      "until": 23,
+      "until": 25,
       "seat": "조금",
-      "lat": 37.548631,
-      "lng": 127.050189
+      "lat": 37.54769,
+      "lng": 127.046636
     },
     {
       "id": "e8",
@@ -136,10 +136,67 @@
       "lastHourSales": 60000,
       "costRate": 30,
       "hourCost": 20000,
-      "usualClose": 21,
+      "usualClose": 20,
       "pledged": false,
       "lat": 37.543978,
       "lng": 127.048379
+    },
+    {
+      "id": "e9",
+      "sample": false,
+      "name": "을지로골뱅이",
+      "kind": "술집",
+      "area": "POI025",
+      "x": 90,
+      "y": 70,
+      "lastHourSales": 200000,
+      "costRate": 35,
+      "hourCost": 38000,
+      "usualClose": 24,
+      "usualCloseNote": "평소 마감 미확인(가정)",
+      "pledged": true,
+      "until": 26,
+      "seat": "조금",
+      "lat": 37.545454,
+      "lng": 127.051086
+    },
+    {
+      "id": "e10",
+      "sample": false,
+      "name": "강남면옥(성수점)",
+      "kind": "식당",
+      "area": "POI025",
+      "x": 97,
+      "y": 75,
+      "lastHourSales": 140000,
+      "costRate": 35,
+      "hourCost": 26600,
+      "usualClose": 21,
+      "usualCloseNote": "평소 마감 미확인(가정)",
+      "pledged": true,
+      "until": 23,
+      "seat": "여유",
+      "lat": 37.547478,
+      "lng": 127.047006
+    },
+    {
+      "id": "e11",
+      "sample": false,
+      "name": "삿포로 프리미엄 비어스탠드",
+      "kind": "술집",
+      "area": "POI025",
+      "x": 104,
+      "y": 80,
+      "lastHourSales": 170000,
+      "costRate": 35,
+      "hourCost": 32300,
+      "usualClose": 24,
+      "usualCloseNote": "평소 마감 미확인(가정)",
+      "pledged": true,
+      "until": 26,
+      "seat": "여유",
+      "lat": 37.544364,
+      "lng": 127.049784
     }
   ]
 }

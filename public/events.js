@@ -90,7 +90,7 @@ const GROUPS = [
 ];
 const groupOf = (ev) => (GROUPS.find((g) => g.kinds.includes(ev.kind)) || GROUPS.find((g) => g.key === "popup")).key;
 // ── 거르기(12-18 밤, 사장님 말): 종류별 요약 칸을 빼고 행사 종류·연령대·성별 단추로 거름(여러 개 고르기)
-//  같은 줄 안 = 하나라도 맞으면(또는), 줄끼리 = 모두 맞아야(그리고), 아무것도 안 고른 줄 = 전부. 연령대·성별은 행사 '주 타깃(E)' 값
+//  같은 줄 안 = 하나라도 맞으면(또는), 줄끼리 = 모두 맞아야(그리고), 아무것도 안 고른 줄 = 전부. 연령대·성별은 행사 '주 타깃(예정)' 값
 const AGES = ["10대", "20대", "30대", "40대", "50대+"];
 const GENDERS = ["남성", "여성"];
 const F = { kind: new Set(), age: new Set(), gen: new Set() };
@@ -123,8 +123,8 @@ function render() {
     ${ds.length ? `<div class="ev-days" role="tablist" aria-label="행사 날짜">${ds.map((d) => { const c = eventsOn(d).filter(fit).length; return `<button type="button" role="tab" aria-selected="${d === pick}" class="${d === pick ? "on" : ""}" data-day="${d}"><b>${md(d)}</b><small>${c ? `${c}건` : "행사 없음"}</small></button>`; }).join("")}</div>` : ""}
     <div class="ev-filter" aria-label="행사 거르기">
       ${chipRow("kind", "행사 종류", GROUPS.map((g) => [g.key, g.label]))}
-      ${chipRow("age", `연령대 <small>주 타깃(E)</small>`, AGES.map((a) => [a, a]))}
-      ${chipRow("gen", `성별 <small>주 타깃(E)</small>`, GENDERS.map((g) => [g, g]))}
+      ${chipRow("age", `연령대 <small>주 타깃(예정)</small>`, AGES.map((a) => [a, a]))}
+      ${chipRow("gen", `성별 <small>주 타깃(예정)</small>`, GENDERS.map((g) => [g, g]))}
     </div>
     <div class="ev-fhead"><b class="ev-n">${evs.length}개</b>${picked ? `<button type="button" class="ev-reset" data-freset>초기화</button>` : ""}<span>${pick ? `${md(pick)} 밤 · 동의 마감 ${md(addDays(pick, -1))} 21시` : "이 골목엔 다가오는 행사가 아직 없어요"}</span></div>
     ${evs.length ? `<div class="ev-list">${evs.map((ev) => card(ev, list(st, ev, pick))).join("")}</div>` : `<div class="ev-empty"><span class="ev-empty-ic" aria-hidden="true">🔎</span><div><b>${AREA_F ? "이 골목엔 이번 주 해당 행사가 없어요" : "이번 주 해당 행사가 없어요"}</b><p>${picked ? "조건을 줄이거나 '초기화'를 눌러 보세요." : "날짜를 바꾸거나 위에서 다른 골목을 골라 보세요."}</p></div></div>`}
@@ -183,7 +183,7 @@ function card(ev, shops) {
       <div class="ev-body">
         <div class="ev-top"><span class="ev-badge ${ev.size === "mega" ? "mega" : ""}">${esc(ev.sub || KIND_BADGE[ev.kind] || ev.kind)}</span><span class="ev-area">${esc(AREA[ev.area] || "")}</span></div>
         <h3>${esc(ev.name)}</h3>
-        ${t ? `<div class="ev-tg" aria-label="주 타깃(E):${esc(t.age)}, ${esc(genderChip(t.gender))}"><span class="ev-tgl">주 타깃<sup>(E)</sup></span><span class="chip age">${esc(t.age)}</span><span class="chip gen ${/여성/.test(t.gender) ? "f" : /남성/.test(t.gender) ? "m" : ""}">${esc(genderChip(t.gender))}</span></div>` : ""}
+        ${t ? `<div class="ev-tg" aria-label="주 타깃(예정):${esc(t.age)}, ${esc(genderChip(t.gender))}"><span class="ev-tgl">주 타깃<sup>(예정)</sup></span><span class="chip age">${esc(t.age)}</span><span class="chip gen ${/여성/.test(t.gender) ? "f" : /남성/.test(t.gender) ? "m" : ""}">${esc(genderChip(t.gender))}</span></div>` : ""}
       </div>
     </div>
     <ul class="ev-info">
@@ -191,7 +191,7 @@ function card(ev, shops) {
       <li><i aria-hidden="true">🗓️</i><span>${range(ev)}${ev.fee ? ` <small>· ${esc(ev.fee)}</small>` : ""}</span></li>
       <li><i aria-hidden="true">⏰</i><span>${when}</span></li>
     </ul>
-    ${t?.why ? `<p class="ev-target"><small>타깃 근거(E): ${esc(t.why)}</small></p>` : ""}
+    ${t?.why ? `<p class="ev-target"><small>타깃 근거(예정): ${esc(t.why)}</small></p>` : ""}
     ${ev.buzz?.month != null ? `<p class="ev-buzz">네이버 검색 최근 30일 <b>${Number(ev.buzz.month).toLocaleString("ko-KR")}회</b>${ev.buzz.at ? ` · ${esc(ev.buzz.at)} 기준` : ""}</p>` : ""}
     <div class="ev-bar" aria-label="동의 ${n}곳 / ${NEED}곳"><i style="width:${Math.min(100, (n / NEED) * 100)}%"></i></div>
     <p class="ev-count">${done ? `<b>${n}곳 동의 — 행사 연계 페이지가 만들어졌어요</b>` : `동의 <b>${n}</b> / ${NEED}곳 · ${NEED - n}곳 더 모이면 성립`}</p>

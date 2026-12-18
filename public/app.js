@@ -20,7 +20,8 @@ const NAVER_GUIDE = {
 // 골목(성수동카페거리·뚝섬역)은 나열하지 않고 맨 위 필터 하나로 [사장님 말 12-18]
 
 const { bucket, won } = core;
-const HL = core.hourLabel || ((h) => (h === 24 ? "자정" : h > 24 ? `새벽 ${h - 24}시` : `${h}시`));
+// 03:05 사장님: 24를 넘는 마감(우야꼬 새벽 1시 등)이 "25시"로 안 보이게 — 24 → "24시(자정)", 25~ → "새벽 N시". 화면의 usualClose·until 글자는 모두 이 함수로
+const HL = (h) => { h = Number(h); if (!Number.isFinite(h)) return "-"; return h === 24 ? "24시(자정)" : h > 24 ? `새벽 ${h - 24}시` : `${h}시`; };
 const kindOf = core.kindOf || ((k) => (/주점|술/.test(k || "") ? "술집" : /카페/.test(k || "") ? "카페" : "식당"));
 const KINDS = core.KINDS || { 식당: { maxUntil: 23, costRate: 35, hourCost: 26000, close: 21 }, 카페: { maxUntil: 23, costRate: 35, hourCost: 26000, close: 21 }, 술집: { maxUntil: 27, costRate: 35, hourCost: 26000, close: 24 } };
 const NIGHT = core.NIGHT_HOURS || [18, 19, 20, 21, 22, 23, 24, 25, 26];
@@ -46,7 +47,7 @@ let AREA = localStorage.getItem("moon.area") || null;   // 맨 위 골목 필터
 let B = null;      // 정적판 자료 { cfg, forecast, actuals, preview, seed, baseline, realStores }
 let REAL = [];     // 영업 중인 실제 가게(서울시 인허가) — 골목별 가게 수(참여율의 분모)
 let CENTERS = {};
-let CAL = null;    // calendar.json — 날짜별 손님 지수(실측·시뮬레이션(E))와 이유
+let CAL = null;    // calendar.json — 날짜별 손님 지수(실측·시뮬레이션(예정))와 이유
 let HOL = [];      // holidays.json — 공휴일(특일 정보 API로 갱신)
 let BIG = null;    // big-events.json — 예정 대형 행사(③ 대형 행사 탭). 없거나 비면 "예정 대형 행사 없음"
 let EVT = [];      // events.json — 성수 행사(팝업·전시·축제) 끝나는 시각
@@ -78,12 +79,12 @@ async function loadSide() {
   ALLEYS = Array.isArray(x?.alleys) ? x : null;
   for (const a of ALLEYS?.alleys || []) if (Array.isArray(a.center) && a.center.length === 2) CENTERS[a.id] = a.center;
 }
-// ── 확장 골목(alleys.json, 서울 핫플 8곳) — 사장님 화면에서도 고를 수 있음. 숫자는 모두 (E), 가게는 가상 ──
+// ── 확장 골목(alleys.json, 행사장 옆 골목 8곳 + 시장 1곳) — 사장님 화면에서도 고를 수 있음. 숫자는 모두 (예정), 가게는 가상 ──
 let ALLEYS = null;
 const xAlley = () => (AREA && ALLEYS?.alleys?.find((a) => a.id === AREA)) || null;   // 지금 고른 골목이 확장 골목이면 그 자료
 const areaId = () => (xAlley() ? AREA : curArea()?.id);
 const xDay = () => (/^\d{4}-\d{2}-\d{2}/.test(ALLEYS?.madeAt || "") ? ALLEYS.madeAt.slice(0, 10) : V?.night);
-const X_LABEL = "확장 골목(E) — 오늘 밤 기준";
+const X_LABEL = "확장 골목(예정) — 행사장 옆 · 오늘 밤 기준";
 function localApi(path, data) {
   const st = loadLocal();
   const mk = (s) => makeView(B.cfg, B.forecast, B.actuals, s, B.baseline, B.preview, B.realStores);
@@ -216,9 +217,9 @@ const curArea = () => V.areas.find((x) => x.id === AREA) || V.areas.find((x) => 
 function renderAreaBar() {
   const f = $("#areaFilter");
   if (!f.children.length) {
-    // 골목 고르기 하나로(12-18 밤, 사장님 말): 실측 2곳(실시간 점) 먼저, 확장 8곳은 (E) — 모두 같은 라디오(events.js '다른 골목'도 이 라디오를 누름)
+    // 골목 고르기 하나로(12-18 밤, 사장님 말): 실측 2곳(실시간 점) 먼저, 확장 8곳은 (예정) — 모두 같은 라디오(events.js '다른 골목'도 이 라디오를 누름)
     f.innerHTML = V.areas.map((a) => `<label class="live"><input type="radio" name="areaF" value="${a.id}"><span><i class="rt" aria-label="실시간"></i>${esc(a.label)}</span></label>`).join("")
-      + (ALLEYS ? ALLEYS.alleys.map((a) => `<label class="xa"><input type="radio" name="areaF" value="${esc(a.id)}"><span>${esc(a.short || a.label)}<small>(E)</small></span></label>`).join("") : "");
+      + (ALLEYS ? ALLEYS.alleys.map((a) => `<label class="xa"${a.why ? ` title="기준 행사: ${esc(a.why)}"` : ""}><input type="radio" name="areaF" value="${esc(a.id)}"><span>${esc(a.short || a.label)}<small>(예정)</small>${a.why ? `<small class="xw">· ${esc(String(a.why).split(" · ")[0].slice(0, 16))}</small>` : ""}</span></label>`).join("") : "");
     f.onchange = (e) => { if (e.target?.value) setArea(e.target.value); };
   }
   const x = xAlley(), cur = areaId();
@@ -226,7 +227,7 @@ function renderAreaBar() {
     i.checked = i.value === cur;
     if (i.checked && f.scrollWidth > f.clientWidth) { const l = i.closest("label"); f.scrollLeft = Math.max(0, l.offsetLeft - f.clientWidth / 2 + l.offsetWidth / 2); }
   });
-  if (x) { $("#abNote").textContent = `${x.label} · ${x.gu || ""} · 확장 골목(E) · 오늘 밤 기준`; return; }
+  if (x) { const t = `${x.label} · ${x.gu || ""} · 확장 골목(예정) · 오늘 밤 기준${x.why ? ` · 기준 행사: ${x.why}` : ""}`; $("#abNote").textContent = t; $("#abNote").title = t; return; }
   const a = curArea();
   const cnt = REAL.filter((r) => r.area === a.id).length;
   $("#abNote").textContent = `내일 = ${mdw(V.night)} 밤${cnt ? ` · 이 골목 영업 중 음식점 ${cnt}곳` : ""}`;
@@ -353,7 +354,7 @@ function chart(a, legend) {
         <div class="cols">${cols}</div>
       </div>
       <div class="legend">${legend || `<span><i class="rc"></i>당일 15시 재확인</span>${flat ? `<span class="pv-none">전날 예보: 정보 없음(행사·비 소식 전이라 평소 100)</span>` : `<span><i class="pv"></i>전날 15시 예보</span>`}`}<span class="basekey"><i></i>점선 = 평소 같은 시각(100)</span>${hasPop ? `<span>막대 아래 = 예상 인구(명)</span>` : ""}${bar ? `<span class="eat"><i></i>식당·카페는 ${HL(EAT_END)}까지</span>` : ""}</div>
-      ${dawn ? `<p class="dawn-note"><i></i>새벽 0~2시(E) — 숫자보다 막대 아래 예상 인구를 보세요</p>` : ""}
+      ${dawn ? `<p class="dawn-note"><i></i>새벽 0~2시(예정) — 숫자보다 막대 아래 예상 인구를 보세요</p>` : ""}
     </div>`;
 }
 const moons = (count, min) => Array.from({ length: min }, (_, i) => `<i class="${i < count ? "on" : ""}"></i>`).join("");
@@ -412,15 +413,16 @@ function renderForecast() {
     </article>`;
 }
 
-// ── 확장 골목(E): 첫 화면 카드·① 예보 ──
+// ── 확장 골목(예정): 첫 화면 카드·① 예보 ──
 const xPseudo = (x) => ({ id: x.id, label: x.label, preview: null, forecast: { hours: x.hours || {} } });
-const X_LEGEND = `<span><i class="rc"></i>오늘 밤 지수(E)</span>`;
+const X_LEGEND = `<span><i class="rc"></i>오늘 밤 지수(예정)</span>`;
 function renderXHero(x) {
+  if (xNoFc(x)) { $("#heroCard").innerHTML = `<div class="hc-top"><h2>오늘 밤 손님 예보(예정)</h2><span class="hc-area">${esc(x.label)}</span></div><p class="xwait">${xWaitLine(x)}</p>${x.why ? `<p class="xwhy">기준 행사: ${esc(x.why)}</p>` : ""}`; return; }
   const main = nightPeak(x), b = bucket(main?.index);
   $("#heroCard").innerHTML = `
-    <div class="hc-top"><h2>오늘 밤 손님 예보(E)</h2><span class="hc-area">${esc(x.label)}</span></div>
+    <div class="hc-top"><h2>오늘 밤 손님 예보(예정)</h2><span class="hc-area">${esc(x.label)}</span></div>
     <div class="hc-num"><b class="${b.key}">${main?.index ?? "-"}</b>
-      <div><strong>${vsUsual(main?.index)}</strong><small>${main ? `저녁 ${HL(main.hour)} 기준 · 평소 같은 요일 = 100 · 확장 골목(E)` : "확장 골목(E)"}</small></div></div>
+      <div><strong>${vsUsual(main?.index)}</strong><small>${main ? `저녁 ${HL(main.hour)} 기준 · 평소 같은 요일 = 100 · 확장 골목(예정)` : "확장 골목(예정)"}</small></div></div>
     ${chart(xPseudo(x), X_LEGEND)}`;
 }
 function xReasons(x) {
@@ -429,20 +431,36 @@ function xReasons(x) {
   const evs = eventsOn(xDay(), x.id), n = evs.length || (x.events || []).length;
   out.push(["행사", n ? `근처 행사 ${n}건${evs[0] ? ` · 예: ${esc(evs[0].name)}` : ""}` : "오늘 확인된 근처 행사 없음"]);
   if (x.rain) out.push(["날씨", esc(x.rain)]);
+  if (x.why) out.push(["기준 행사", esc(x.why)]);
   return out;
 }
+// 03:28 사장님: 시간별 지수가 전부 비어 있는 확장 골목(서울시 예측은 지금부터 12시간만 → 밤 예보는 18시 이후) — 깨지지 않게 한 줄 + 기준 행사
+const xNoFc = (x) => !Object.values(x.hours || {}).some((v) => v && v.index != null);
+const xWaitLine = (x) => `오늘 밤 예보는 18시 이후 받음(예정)${x.nowPop ? ` · 지금 인구 약 ${Number(x.nowPop).toLocaleString("ko-KR")}명${x.nowAt ? `(${esc(x.nowAt)})` : ""}` : ""}${x.congest ? ` · 혼잡도 ${esc(x.congest)}` : ""}`;
 function renderXForecast(x) {
+  if (xNoFc(x)) {
+    $("#areaCards").innerHTML = `<article class="card area wide xcard xwait-card">
+      <p class="xflag">${esc(X_LABEL)}</p>
+      ${x.why ? `<p class="xwhy">기준 행사: ${esc(x.why)}</p>` : ""}
+      <div class="ahead"><h3>${esc(x.label)} · 오늘 밤</h3><span class="pill none">예보 전</span></div>
+      <p class="xwait">${xWaitLine(x)}</p>
+      <h4 class="why-h">이렇게 보는 이유</h4>
+      ${reasonList(xReasons(x))}
+    </article>`;
+    return;
+  }
   const main = nightPeak(x), mb = bucket(main?.index);
   const hs = (ALLEYS.hours || NIGHT).filter((h) => x.hours?.[h] && kvHours().includes(h));
-  const rows = hs.map((h) => { const v = x.hours[h]; return `<li><b>${HL(h)}</b><span>${v.index == null ? "지난 시각·자료 없음" : `지수 ${v.index}(E)`}${v.pop ? ` · 예측 약 ${Number(v.pop).toLocaleString("ko-KR")}명` : ""}${v.usual ? ` / 평소 약 ${(Math.round(v.usual / 100) * 100).toLocaleString("ko-KR")}명` : ""}</span></li>`; }).join("");
+  const rows = hs.map((h) => { const v = x.hours[h]; return `<li><b>${HL(h)}</b><span>${v.index == null ? "지난 시각·자료 없음" : `지수 ${v.index}(예정)`}${v.pop ? ` · 예측 약 ${Number(v.pop).toLocaleString("ko-KR")}명` : ""}${v.usual ? ` / 평소 약 ${(Math.round(v.usual / 100) * 100).toLocaleString("ko-KR")}명` : ""}</span></li>`; }).join("");
   $("#areaCards").innerHTML = `<article class="card area wide xcard">
       <p class="xflag">${esc(X_LABEL)}</p>
+      ${x.why ? `<p class="xwhy">기준 행사: ${esc(x.why)}</p>` : ""}
       <div class="fc-grid">
         <div>
           <div class="ahead"><h3>${esc(x.label)} · 오늘 밤</h3><span class="pill ${mb.key}">${mb.label}</span></div>
           <div class="hero-n">
             <div class="num ${mb.key}">${main?.index ?? "-"}</div>
-            <div class="say"><strong>${vsUsual(main?.index)}</strong><small>${main ? `저녁 21~23시 중 ${HL(main.hour)} 최고(E)` : "아직 계산 전"}</small></div>
+            <div class="say"><strong>${vsUsual(main?.index)}</strong><small>${main ? `저녁 21~23시 중 ${HL(main.hour)} 최고(예정)` : "아직 계산 전"}</small></div>
           </div>
           <h4 class="why-h">이렇게 보는 이유</h4>
           ${reasonList(xReasons(x))}
@@ -456,8 +474,8 @@ function renderXForecast(x) {
 }
 const xSeat = (s) => (s.seat ? `<span class="seat ${s.seat === "만석" ? "full" : s.seat === "조금" ? "few" : "ok"}">${(SEAT_LV.find((l) => l[0] === s.seat) || SEAT_LV[0])[1]} ${esc(s.seat)}</span>` : "");
 const xName = (s) => esc(String(s.name || "").replace(/^예시\s*/, ""));   // 확장 골목 자료의 '예시 ' 머리말은 화면에 안 보이게(12-19 사장님)
-const xStoreInfo = (s, x) => `<b>${xName(s)}</b><span>${esc(kindOf(s.kind))} · ${esc(x.label)}</span>${s.until ? `<span class="on">오늘 ${HL(s.until)}까지 연장(E)</span>` : ""}${s.seat ? `<span>새벽 자리 ${xSeat(s)}</span>` : ""}<small>확장 골목(E)</small>`;
-const xNote = (what) => `<div class="xnote"><b>${what}은 성수 2곳에서 먼저 — 확장 골목은 시범 뒤</b><span>지금 고른 골목은 확장 골목(E)이에요. 실측 골목으로 바꿔 보세요.</span><div class="xgo">${V.areas.map((a) => `<button type="button" class="btn line sm" data-xgo="${esc(a.id)}">${esc(a.label)} 보기</button>`).join("")}</div></div>`;
+const xStoreInfo = (s, x) => `<b>${xName(s)}</b><span>${esc(kindOf(s.kind))} · ${esc(x.label)}</span>${s.until ? `<span class="on">오늘 ${HL(s.until)}까지 연장(예정)</span>` : ""}${s.seat ? `<span>새벽 자리 ${xSeat(s)}</span>` : ""}<small>확장 골목(예정)</small>`;
+const xNote = (what) => `<div class="xnote"><b>${what}은 성수 2곳에서 먼저 — 확장 골목은 시범 뒤</b><span>지금 고른 골목은 확장 골목(예정)이에요. 실측 골목으로 바꿔 보세요.</span><div class="xgo">${V.areas.map((a) => `<button type="button" class="btn line sm" data-xgo="${esc(a.id)}">${esc(a.label)} 보기</button>`).join("")}</div></div>`;
 const bindXGo = (root) => root?.querySelectorAll("[data-xgo]").forEach((b) => b.onclick = () => setArea(b.dataset.xgo));
 
 // ── 날짜별 연장 신청 가게(내일 = 약속, 그 밖의 날 = 행사 날 동의·우리 가게 날짜 동의) ──
@@ -506,13 +524,13 @@ function renderCalendar() {
     </tr>`;
   }).join("");
   const label = x ? x.label : a.label;
-  $("#calendar").innerHTML = `${x ? `<p class="xflag">확장 골목(E) — 날짜별 손님 예보·연장 신청은 성수 2곳에서 먼저, 여기선 그 골목 행사만 보여요</p>` : ""}
+  $("#calendar").innerHTML = `${x ? `<p class="xflag">확장 골목(예정) — 날짜별 손님 예보·연장 신청은 성수 2곳에서 먼저, 여기선 그 골목 행사만 보여요</p>` : ""}
     <div class="table-scroll"><table class="caltab week five"><thead><tr><th>날짜</th><th>손님 지수</th><th>이유</th><th>주요 행사</th><th>연장 신청 가게</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="note">${esc(label)}${x ? "" : ` · ${kv() === "bar" ? "술집 보기 — 자정 뒤(새벽 0~2시) 흐름은 ① 내일 밤 그래프에서 보세요" : "식당·카페 보기 — 23시까지 장사 기준"}<br>손님 지수 = 저녁 21~23시 최고값(평소 같은 요일 = 100) · 연장 신청은 지금 내일 밤만 받아요 · 다른 날짜는 추후 개발`}</div>`;
 }
 
 // ── ④ 예상 매출 계산기(12-18 밤, 사장님 말: 원가·인건비·남는 돈 빼고 매출만) ──
-// 시간별 예상 매출 = 평소 밤 한 시간 매출(사장님 입력) × 그 시간 예상 손님 지수 ÷ 100 → 늦게 열 시간만 더함(E)
+// 시간별 예상 매출 = 평소 밤 한 시간 매출(사장님 입력) × 그 시간 예상 손님 지수 ÷ 100 → 늦게 열 시간만 더함(예정)
 const CALC = "moon.calc.v1";   // { refSales, refHour, target, until } — refHour = 넣은 매출의 시간대(지난밤 실측 지수가 있는 시간), 예전 칸(hourCost·costRate)은 있어도 안 씀
 const SALES = "moon.sales.v1"; // 연장영업 한 날과 매출 기록 [{date, area, until, sales, expected}] — 다음 예상 매출 추천의 재료(처음 쓰는 가게는 빈 상태)
 const loadSales = () => { try { const a = JSON.parse(localStorage.getItem(SALES)); return Array.isArray(a) ? a : []; } catch { return []; } };
@@ -556,13 +574,13 @@ function syncTarget(keep) {
   // 신청 가능 날짜는 내일 하루만(12-19, 사장님) — 다른 날짜는 disabled + "(추후 개발)"
   sel.innerHTML = days.map((d, i) => {
     const v = i === 0 ? (nightPeak(a.forecast) || nightPeak(a.preview))?.index : calIdx(d, a);
-    return `<option value="${d}"${i > 0 ? " disabled" : ""}>${mdw(d)}${i === 0 ? " 내일" : ""} · 손님 지수 ${v ?? "-"}${i > 0 ? "(E) (추후 개발)" : ""}${holOf(d) ? " · " + holOf(d).name : ""}</option>`;
+    return `<option value="${d}"${i > 0 ? " disabled" : ""}>${mdw(d)}${i === 0 ? " 내일" : ""} · 손님 지수 ${v ?? "-"}${i > 0 ? "(예정) (추후 개발)" : ""}${holOf(d) ? " · " + holOf(d).name : ""}</option>`;
   }).join("");
   sel.value = days[0];
 }
 const untilOf = (me, calc) => { const K = KINDS[kindOf(me.kind)], close = Number(me.usualClose) || K.close; return Math.min(Math.max(Number(calc?.until) || K.maxUntil, close + 1, MIN_UNTIL()), K.maxUntil); };
 
-// 내일 = 당일 15시 재확인 시간별 예보(없으면 전날 15시 예보), 그 밖의 날 = 이번 주 달력의 그날 지수를 모든 시간에(E)
+// 내일 = 당일 15시 재확인 시간별 예보(없으면 전날 15시 예보), 그 밖의 날 = 이번 주 달력의 그날 지수를 모든 시간에(예정)
 function estimate(calc, a) {
   const kind = kindOf(calc.kind), K = KINDS[kind], close = Number(calc.usualClose) || K.close, maxU = K.maxUntil;
   const until = Math.min(Math.max(Number(calc.until) || maxU, close + 1, MIN_UNTIL()), maxU);   // 최소 연장 시각(23시)보다 이르게는 안 잡음
@@ -693,7 +711,7 @@ function renderStore() {
     <div class="rhead"><span class="kchip ${kind}">${kind}</span><b>${esc(me.name)}</b><span class="sub">평소 ${HL(e.close)} 마감 · ${esc(a.label)} · ${mdw(date)}${tmr ? " 내일" : ""} 밤</span></div>
     <div class="rate-row"><span class="rate">약속 이행률 <b>${kr ? `${kr.kept}/${kr.total}` : "아직 기록 없음"}</b></span><small>무단으로 안 연 날이 2번이면 다음 행사 약속에서 제외돼요</small></div>
     <div class="answer yes">
-      <small>${mdw(date)} 밤 ${HL(e.close)}~${HL(e.until)} 연장 (${tmr ? fcLabel(a) : "이번 주 예보(E)"} 기준)</small>
+      <small>${mdw(date)} 밤 ${HL(e.close)}~${HL(e.until)} 연장 (${tmr ? fcLabel(a) : "이번 주 예보(예정)"} 기준)</small>
       <div class="until">연장 시간 예상 매출</div>
       <div class="bignum">약 ${man(e.total)}<span>원</span></div>
     </div>
@@ -752,14 +770,14 @@ function renderApply() {
   const me = V?.stores?.find((s) => s.id === myId);
   const d = $("#applyDesc"); if (!d) return;
   const b = $("#applyBtn");
-  if (me?.pledged) { b.classList.add("done"); b.querySelector("b").textContent = `신청됨 · 내일 ${HL(me.until || untilOf(me, loadCalc()))}까지`; }
-  else { b.classList.remove("done"); b.querySelector("b").textContent = "내일 밤 연장 영업 신청"; }
+  if (me?.pledged) { b.classList.add("done"); b.querySelector("b").textContent = `신청됨 · 내일 ${HL(me.until || untilOf(me, loadCalc()))}까지`; b.querySelector("small").textContent = "신청 칸에서 취소·좌석 알리기 · 네이버 영업시간 바꾸기"; }
+  else { b.classList.remove("done"); b.querySelector("b").textContent = "내일 밤 연장 신청 → 몇 시까지 고르기"; b.querySelector("small").textContent = "신청 칸으로 이동 · 몇 시까지 열지 고르고 신청"; }
   const w = $("#applyWarn"); if (w) { w.hidden = !me?.pledged; w.innerHTML = CANCEL_TXT; }
   const sb = $("#applySub"); if (sb) { sb.hidden = !me?.pledged; sb.onclick = () => subFor((V.areas.find((x) => x.id === me.area) || curArea()).label, V.night); }
   const ng = $("#naverGoBtn"); if (ng) ng.disabled = !me?.pledged;   // 신청함 → 네이버 지도 영업시간 단추 켜짐(취소하면 다시 꺼짐)
   const cx = $("#applyCancel"); if (cx) { cx.hidden = !me?.pledged; cx.onclick = async () => { if (me?.pledged) { await pledgeTomorrow(me, false, me.until); render(); } }; }
-  d.textContent = `${NAVER_GUIDE.desc || `${NAVER_GUIDE.deadline}까지 바꾸면 다음 날 네이버 지도에 연장 영업이 보여요`} · 약속은 5곳 모두 ${HL(MIN_UNTIL())}까지 여는 게 조건(그 뒤는 가게마다)`;
-  renderMyDates(me); renderMySeat(me); renderMyNotes();
+  d.textContent = `위 '내일 밤 연장 신청' 칸에서 몇 시까지 열지 고르고 신청 → 신청 뒤 네이버 영업시간 바꾸기(${NAVER_GUIDE.deadline || "전날 21시"}까지) · 약속은 5곳 모두 ${HL(MIN_UNTIL())}까지 여는 게 조건(그 뒤는 가게마다)`;
+  renderMyDates(me); renderMySeat(me); renderMyNotes(); renderExtend();
 }
 // ── 오른쪽 패널에 계속 보이는 두 칸(12-18 밤, 사장님 말): 내 신청 날짜 · 오늘 밤 좌석 상태 ──
 // 내 신청 날짜 출처 3곳: ① 내일 약속(me.pledged) ② 계산기 날짜 동의(moon.week.v1) ③ 행사 날 함께 열기 동의(moon.events.v1, 가게 이름으로 찾음)
@@ -792,7 +810,7 @@ function renderMyDates(me) {
   const rows = myDateRows(me);
   const head = `<b class="mb-h">내 신청 날짜<span class="mb-n">${rows.length ? `${rows.length}일` : me ? "없음" : "가게 먼저"}</span></b>`;
   if (!me) { box.innerHTML = `${head}<p class="mb-empty">가게를 넣으면 신청한 날짜가 여기 모여요</p>`; return; }
-  if (!rows.length) { box.innerHTML = `${head}<p class="mb-empty">아직 신청한 날 없음 — 위 단추로 내일 밤부터</p>`; return; }
+  if (!rows.length) { box.innerHTML = `${head}<p class="mb-empty">아직 신청한 날 없음 — '내일 밤 연장 신청' 칸에서 내일 밤부터</p>`; return; }
   const a = V.areas.find((x) => x.id === me.area) || curArea();
   const cancelable = (r) => (r.date === V.night && me.pledged) || (loadWeek()[r.date] || []).some((s) => s.id === me.id);
   box.innerHTML = head + `<ul class="mb-list">${rows.map((r) => `<li class="${r.formed ? "ok" : ""}"><b>${mdw(r.date)}</b><span>${[r.evs.length ? esc(r.evs.join("·")) : "", r.until ? `${HL(r.until)}까지` : "", r.formed ? `${r.n}곳 성립` : `${r.n}/${V.min}곳`].filter(Boolean).join(" · ")}</span>${cancelable(r) ? `<span class="mb-btns2"><button type="button" class="mb-x sub" data-sub="${r.date}" aria-label="${mdw(r.date)} 대타 구함">대타 구함</button><button type="button" class="mb-x" data-cancel="${r.date}" aria-label="${mdw(r.date)} 신청 취소">취소</button></span>` : ""}</li>`).join("")}</ul>`;
@@ -820,6 +838,68 @@ async function applyTomorrow(me) {
   if (!me.pledged) await pledgeTomorrow(me, true, until);
   render();
   toast("신청됐어요 — 아래 '네이버 지도 영업시간 바꾸러 가기'가 켜졌어요");   // 12-19 사장님: 신청과 네이버 이동을 나눔(바로 안 넘어감)
+}
+
+// ── '내일 밤 연장 신청' 칸(section#extend, 12-19 02:20 사장님 "몇 시까지 할 건지 넣는 칸이 단추에도 홈페이지 어디에도 없다") ──
+// 행사 밤·평상시 공통. 몇 시까지(#extendUntil)는 ④의 #untilSel 과 같은 값(moon.calc.v1 의 until)을 쓰고 서로 맞춤. 신청은 기존 약속 로직(pledgeTomorrow) 그대로
+const saveCalcUntil = (h) => { const c = loadCalc(); c.until = Number(h) || null; if (!c.target) c.target = V?.night; if (c.refSales == null) c.refSales = 150000; localStorage.setItem(CALC, JSON.stringify(c)); };
+function untilOpts(me) {
+  const K = KINDS[kindOf(me.kind)], close = Number(me.usualClose) || K.close;
+  const out = []; for (let h = Math.max(close + 1, MIN_UNTIL()); h <= K.maxUntil; h++) out.push(h);
+  return out;
+}
+function renderExtend() {
+  const box = $("#extendCard"); if (!box || !V) return;
+  const me = V.stores.find((s) => s.id === myId);
+  const dSel = $("#extendDate"), uSel = $("#extendUntil"), btn = $("#extendBtn"), nv = $("#extendNaver"), st = $("#extendState"), seat = $("#extendSeat"), hint = $("#extendHint");
+  const days = Array.from({ length: 7 }, (_, i) => addDays(V.night, i));
+  dSel.innerHTML = days.map((d, i) => `<option value="${d}"${i ? " disabled" : ""}>${mdw(d)}${i === 0 ? " 내일 밤" : " (추후 개발)"}</option>`).join("");
+  dSel.value = V.night;
+  if (!me) {
+    uSel.innerHTML = `<option>가게를 먼저 넣어 주세요</option>`; uSel.disabled = true;
+    btn.hidden = false; btn.textContent = "가게 넣고 신청하기"; btn.disabled = false; nv.disabled = true; seat.innerHTML = "";
+    hint.textContent = "식당·카페는 23시까지, 술집은 새벽 3시까지 고를 수 있어요";
+    st.innerHTML = `아직 신청 없음 · 아래 ④에서 가게를 먼저 넣으면 여기서 몇 시까지 열지 고를 수 있어요`;
+    btn.onclick = () => { PENDING_APPLY = true; go("store"); setTimeout(() => $('#storeForm input[name="name"]')?.focus({ preventScroll: true }), 400); toast("먼저 가게를 넣어 주세요 — 넣으면 바로 신청돼요"); };
+    return;
+  }
+  const a = V.areas.find((x) => x.id === me.area) || curArea();
+  const opts = untilOpts(me), calc = loadCalc();
+  const until = me.pledged && me.until ? Number(me.until) : untilOf(me, calc);
+  uSel.innerHTML = opts.length ? opts.map((h) => `<option value="${h}">${HL(h)}까지</option>`).join("") : `<option value="${until}">더 늦게 열지 않음</option>`;
+  uSel.value = String(opts.includes(until) ? until : opts[opts.length - 1] ?? until);
+  uSel.disabled = !!me.pledged || !opts.length;
+  hint.textContent = `${kindOf(me.kind)} · 평소 ${HL(Number(me.usualClose) || KINDS[kindOf(me.kind)].close)} 마감 → ${kindOf(me.kind) === "술집" ? "새벽 3시" : "23시"}까지 고를 수 있어요 · 약속은 5곳 모두 ${HL(MIN_UNTIL())}까지가 조건`;
+  uSel.onchange = () => { saveCalcUntil(uSel.value); syncUntil(uSel.value); renderStore(); renderExtend(); };
+  const pick = () => Number(uSel.value) || until;
+  if (me.pledged) {
+    btn.hidden = true; nv.disabled = false;
+    st.innerHTML = `<span class="pledged-tag">신청함 · ${mdw(V.night)} 밤 ${HL(until)}까지</span><span class="pr-btns"><button type="button" class="mb-x sub" id="extendSub">대타 구함</button><button type="button" class="mb-x" id="extendCancel">취소</button></span><small class="ex-note">${a.pledge.formed ? `약속 성립 — ${a.pledge.count}곳 모두 ${HL(MIN_UNTIL())}까지 함께 엽니다` : `같은 골목 ${a.pledge.count}/${V.min}곳 · ${a.pledge.need}곳 더 모이면 성립`} · 손님 화면에 바로 보여요</small>`;
+    $("#extendCancel").onclick = async () => { await pledgeTomorrow(me, false, me.until); render(); };
+    $("#extendSub").onclick = () => subFor(a.label, V.night);
+    const cur = loadSeats()[me.id];
+    seat.innerHTML = `<b class="ex-seat-h">새벽 여유좌석 알리기<small>연장영업 중 한 번 누르면 손님 화면에 '${HL(until)}까지 · 여유'처럼 떠요</small></b>
+      <div class="seat-btns" role="group" aria-label="지금 자리 상황(신청 칸)">${SEAT_LV.map(([lv, ic, t]) => `<button type="button" data-lv="${lv}" class="${cur?.level === lv ? "on" : ""}" aria-pressed="${cur?.level === lv}">${ic} ${lv}<small>${t}</small></button>`).join("")}</div>
+      <div class="seat-now">${cur ? `<span class="sn-l">지금 손님 화면</span>${seatBadge(me.id)}` : "아직 안 알렸어요"}</div>`;
+    bindSeat(me, until, "#extendSeat");
+  } else {
+    btn.hidden = false; btn.disabled = !opts.length; nv.disabled = true; seat.innerHTML = "";
+    btn.textContent = opts.length ? `${HL(pick())}까지 연장 신청` : "이 업종은 더 연장하지 않아요";
+    st.innerHTML = `아직 신청 없음 · ${esc(a.label)} 오늘 ${a.pledge.count}/${V.min}곳 신청 · 신청하면 손님 화면 '연장영업 가게 찾기'에 바로 보여요<br>전날 21시까지는 취소·변경 자유(위약금 없음)`;
+    btn.onclick = async () => {
+      const h = pick(); saveCalcUntil(h);
+      try { await pledgeTomorrow(me, true, h); } catch (err) { toast(err.message); return; }
+      render();
+      toast(`신청됐어요 — ${HL(h)}까지 · 이제 '네이버 지도 영업시간 바꾸러 가기'가 켜졌어요`);
+    };
+  }
+  nv.onclick = () => { if (!nv.disabled) window.open(NAVER_GUIDE.url, "_blank", "noopener"); };
+  $("#extendHow").onclick = () => { $("#howBtn")?.click(); if (matchMedia("(min-width: 1100px)").matches) $("#naverHow")?.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+}
+// 오른쪽 고정 단추 → 이 칸으로(신청 자체는 칸에서)
+function goExtend() {
+  document.getElementById("extend")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  setTimeout(() => { const u = $("#extendUntil"); (u && !u.disabled ? u : $("#extendBtn"))?.focus({ preventScroll: true }); }, 450);
 }
 // 예시 화면(HTML) — 네이버 스마트플레이스 안내 글을 요약해 그린 모형. 실제 화면 그림·로고 아님
 function naverMock() {
@@ -868,17 +948,9 @@ function initApply() {
   if (dim) dim.onclick = () => setHow(false);
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !how.hidden) setHow(false); });
   const ng = $("#naverGoBtn"); if (ng) ng.onclick = () => { if (!ng.disabled) window.open(NAVER_GUIDE.url, "_blank", "noopener"); };
-  $("#applyBtn").onclick = async () => {
-    const me = V?.stores?.find((s) => s.id === myId);
-    if (me?.pledged) { toast("이미 신청했어요 — 취소는 아래 '취소' 단추로"); return; }
-    if (!me) {
-      PENDING_APPLY = true; go("store");
-      setTimeout(() => $('#storeForm input[name="name"]')?.focus({ preventScroll: true }), 400);
-      toast("먼저 가게를 넣어 주세요 — 넣으면 바로 신청돼요");
-      return;
-    }
-    try { await applyTomorrow(me); } catch (err) { toast(err.message); }
-  };
+  // 12-19 02:20: 고정 단추는 '내일 밤 연장 신청' 칸(#extend)으로 데려가고, 몇 시까지·신청은 그 칸에서
+  $("#applyBtn").onclick = () => goExtend();
+  $("#untilSel").addEventListener("change", () => { saveCalcUntil($("#untilSel").value); renderExtend(); });   // ④에서 고른 값 ↔ 신청 칸 동기화
   document.body.classList.add("has-apply");
   // 입소문: 이웃 가게 초대 링크(공유 API·문자 없이 복사만)
   document.querySelectorAll("[data-refcopy]").forEach((b) => b.onclick = async () => {
@@ -979,9 +1051,9 @@ function renderLit() {
   if (x) {
     const list = (x.stores || []).filter((s) => s.lat && s.lng).sort((p, q) => kvMatch(q.kind) - kvMatch(p.kind));
     $("#mapSide").innerHTML = `
-      <p class="xflag">확장 골목(E) — 약속·좌석은 성수 2곳에서 먼저</p>
-      <div class="state on"><span class="lamp"></span>오늘 밤 불 켜짐(E) · ${esc(x.label)}</div>
-      <div class="kline">${KIND_ORDER.map((k) => `${k} <b>${list.filter((s) => kindOf(s.kind) === k).length}</b>`).join(" · ")}<span>${list.length}곳이 함께 연장했다고 가정한 화면(E)</span></div>
+      <p class="xflag">확장 골목(예정) — 약속·좌석은 성수 2곳에서 먼저</p>
+      <div class="state on"><span class="lamp"></span>오늘 밤 불 켜짐(예정) · ${esc(x.label)}</div>
+      <div class="kline">${KIND_ORDER.map((k) => `${k} <b>${list.filter((s) => kindOf(s.kind) === k).length}</b>`).join(" · ")}<span>${list.length}곳이 함께 연장했다고 가정한 화면(예정)</span></div>
       <p class="kv-line">${KV_TXT()}</p>
       <div>${list.map((s) => `<button type="button" class="place${kvMatch(s.kind) ? "" : " other"}" data-x="${esc(s.id)}"><b>${xName(s)}</b>
         ${xSeat(s)}<span class="ext">연장영업</span><span class="sub">${s.until ? `${HL(s.until)}까지 · ` : ""}${esc(kindOf(s.kind))}</span></button>`).join("") || `<p class="note">가게 자료가 없어요</p>`}</div>
@@ -1089,6 +1161,18 @@ const MODES = {
 };
 const curMode = () => { const s = loadMode(); return s && s.night === V.night && MODES[s.mode] ? s.mode : "event"; };
 const recN = () => (isHigh(myArea()) ? 3 : 2);   // 평상시 권장: 2곳 · 예보 높음 3곳(넘어도 막지 않음)
+// 02:50 사장님: 이 골목 같은 업종의 평소 마감 — 그 골목 가게(seed+이 기기 상태)의 usualClose를 업종별 평균(시 단위 반올림), 평균과 다르면 "(가장 늦은 N시)"
+// "그 뒤에도 여는 곳" = 식당 평소 마감 뒤에도 여는 가게 수(오늘 밤 연장 신청 또는 원래 늦게 여는 곳)
+function usualClose(a) {
+  const hh = HL;   // 24 → "24시(자정)", 25 → "새벽 1시"(술집 평균 24.5 → 반올림 25 → 새벽 1시)
+  const ss = V.stores.filter((s) => s.area === a.id && Number.isFinite(Number(s.usualClose)));
+  const by = {}; for (const s of ss) (by[kindOf(s.kind)] ||= []).push(Number(s.usualClose));
+  const avgOf = (arr) => Math.round(arr.reduce((x, y) => x + y, 0) / arr.length);
+  const parts = ["식당", "카페", "술집"].filter((k) => by[k]?.length).map((k) => { const avg = avgOf(by[k]), max = Math.max(...by[k]); return `${k} ${hh(avg)}${max !== avg ? `(가장 늦은 ${hh(max)})` : ""}`; });
+  const eatClose = by["식당"]?.length ? avgOf(by["식당"]) : 21;
+  const late = ss.filter((s) => (s.pledged && Number(s.until) > eatClose) || Number(s.usualClose) > eatClose).length;
+  return { parts, late, eatClose };
+}
 const DEMO_BIG = ["hangang-xmas-market-2026", "creative-x-seongsu-2027"];   // 시연 기본 행사(둘 다 늘 보임)
 // 01:55 사장님: 행사 밤 탭 위쪽 공통 칸 — "이 행사 주최 측과 어떻게 할 것인가"(모두 제안 예정·미협의)
 const HOST_PLAN = `<div class="host-plan" id="hostPlan">
@@ -1105,21 +1189,40 @@ function renderMode() {
   const mode = curMode(), a = myArea(), n = a.pledge.count, M = MODES[mode];
   bar.querySelectorAll("[data-mode]").forEach((b) => { const on = b.dataset.mode === mode; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
   document.body.dataset.mode = mode;
-  const stat = mode === "usual" ? `<div class="mode-stat"><b>오늘 권장 ${recN()}곳</b><span>오늘 이미 ${n}곳 신청 · 신청한 가게는 손님 화면 '연장영업 가게 찾기'에 한 곳씩 보여요</span></div>` : "";
+  const uc = mode === "usual" ? usualClose(a) : null;
+  const stat = mode === "usual" ? `<div class="mode-stat"><b>오늘 권장 ${recN()}곳</b><span>오늘 이미 ${n}곳 신청 · 신청한 가게는 손님 화면 '연장영업 가게 찾기'에 한 곳씩 보여요</span></div>
+    <p class="usual-close">이 골목 평소 마감${uc.parts.length ? " · " + uc.parts.join(" · ") : " · 가게 자료 없음"} — 그 뒤에도 여는 곳 ${uc.late}곳(오늘 밤)</p>
+    <p class="usual-tip">예보 '높음'인 밤은 연장을 권해요 · 보통·낮음이면 이미 늦게 여는 가게 위주로 신청</p>` : "";
   $("#modeCard").innerHTML = `<div class="mode-head"><b>${M.title}</b><small>${esc(a.label)} · ${mdw(V.night)} 밤 기준</small></div><p>${M.text}</p>${stat}${mode === "event" ? HOST_PLAN + renderBig(a) : ""}`;
   if (mode === "event") bindBig();
 }
 document.querySelectorAll("#modeTabs [data-mode]").forEach((b) => b.onclick = () => { if (!V) return; localStorage.setItem(MODE_KEY, JSON.stringify({ mode: b.dataset.mode, night: V.night })); render(); });
 
-// ── 행사 밤 카드(big-events.json): 내 골목 행사 + 'other' 콜라보 예시 + 시연 기본 행사 둘. 카드마다 약속 현황 N/5곳 · 약속/취소 · 예상 매출(E) · 성립이면 주최 측 안내 미리 보기 ──
+// ── 행사 밤 카드(big-events.json): 내 골목 행사 + 'other' 콜라보 예시 + 시연 기본 행사 둘. 카드마다 약속 현황 N/5곳 · 약속/취소 · 예상 매출(예정) · 성립이면 주최 측 안내 미리 보기 ──
 const peopleTxt = (v) => (v == null || v === "" ? "미정" : typeof v === "number" ? `약 ${v.toLocaleString("ko-KR")}명` : String(v));
 const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
-const bigDates = (e) => { const f = (s) => (isYmd(s) ? mdw(s) : String(s || "").replace("(E)", "") + "(E)"); return !e.end || e.start === e.end ? f(e.start) : `${f(e.start)} ~ ${f(e.end)}`; };
+// 날짜 글자: "2026-12(예정)"·"2026-12(E)" 모두 "2026-12(예정)" 한 번만
+const bigDates = (e) => { const f = (s) => (isYmd(s) ? mdw(s) : String(s || "").replace(/\((E|예정)\)/g, "").trim() + "(예정)"); return !e.end || e.start === e.end ? f(e.start) : `${f(e.start)} ~ ${f(e.end)}`; };
 const bigDeadline = (e) => (isYmd(e.start) ? new Date(`${addDays(e.start, -1)}T21:00:00+09:00`) : null);   // 전날 21시
 const bigBase = (e) => V.stores.filter((s) => s.area === e.area && s.pledged && s.id !== myId).length;   // 같은 골목에서 먼저 약속한 가게(이 기기 자료)
-function bigCount(e) { const bp = loadBigP()[e.id] || {}; return Math.min(99, bigBase(e) + Object.keys(bp).length); }
 const bigMine = (e, me) => !!(me && loadBigP()[e.id]?.[me.id]);
-// 행사 밤 예상 매출(E): 날짜가 예보 범위(이번 주 표) 안이면 지수로 계산, 밖이면 '행사 2주 전부터 예보'
+// 02:40 사장님: "주요 행사와 연관된 골목은 하나가 아니라 2~3개" — 성수 행사마다 '끝나고 갈 골목' = 성수동카페거리 + 뚝섬역(실측 2곳). 골목마다 따로 N/5·성립·가게 이름
+// 내 약속(moon.bigpledge.v1)은 내 가게 골목 줄에만 더함. 먼저 약속한 가게 = 그 골목에서 pledged 인 가게(seed·이 기기 자료)
+const BIG_ALLEYS = ["POI068", "POI025"];
+function alleyStat(e, areaId) {
+  const me = V.stores.find((s) => s.id === myId), a = V.areas.find((x) => x.id === areaId);
+  const base = V.stores.filter((s) => s.area === areaId && s.pledged && s.id !== myId);
+  const mine = !!(me && me.area === areaId && bigMine(e, me));
+  const names = base.map((s) => s.name); if (mine) names.push(me.name);
+  const n = Math.min(99, base.length + (mine ? 1 : 0));
+  return { id: areaId, label: a?.label || areaId, n, formed: n >= V.min, names, mine };
+}
+function alleyStats(e) {
+  const ids = e.area === "other" ? [myArea().id] : [e.area, ...BIG_ALLEYS].filter((v, i, arr) => V.areas.some((a) => a.id === v) && arr.indexOf(v) === i);
+  return ids.map((id) => alleyStat(e, id));
+}
+function bigCount(e) { const me = V.stores.find((s) => s.id === myId); const st = alleyStats(e); return (st.find((s) => me && s.id === me.area) || st[0])?.n ?? 0; }   // 내 골목 줄의 수(알림·진행 막대용)
+// 행사 밤 예상 매출(예정): 날짜가 예보 범위(이번 주 표) 안이면 지수로 계산, 밖이면 '행사 2주 전부터 예보'
 function bigSales(e, me) {
   if (!me || !isYmd(e.start)) return { txt: "행사 2주 전부터 예보", val: null };
   const a = V.areas.find((x) => x.id === e.area) || myArea(), calc = loadCalc();
@@ -1136,18 +1239,20 @@ function renderBig(a) {
     .sort((p, q) => (DEMO_BIG.includes(q.id) - DEMO_BIG.includes(p.id)) || String(p.start || "").localeCompare(String(q.start || "")));
   if (!evs.length) return `<p class="big-none">예정 대형 행사 없음</p>`;
   return `<div class="big-list">${evs.map((e) => {
-    const mine = bigMine(e, me), n = bigCount(e), formed = n >= V.min, dl = bigDeadline(e), late = dl && Date.now() >= dl.getTime();
+    const mine = bigMine(e, me), n = bigCount(e), st = alleyStats(e), formed = st.some((x) => x.formed), dl = bigDeadline(e), late = dl && Date.now() >= dl.getTime();
     const s = bigSales(e, me);
+    const alleyRows = st.map((x) => `<li class="${x.formed ? "ok" : ""}"><b>${esc(x.label)}</b><span class="al-n">${x.n}/${V.min}곳${x.formed ? ` <em class="big-ok">성립</em>` : ` · ${V.min - x.n}곳 더 모이면 성립`}${x.mine ? " · 내 가게 포함" : ""}</span>${x.formed && x.names.length ? `<small class="al-names">${x.names.map(esc).join(" · ")}</small>` : ""}</li>`).join("");
     return `<article class="big-card${mine ? " mine" : ""}${formed ? " formed" : ""}" data-big="${esc(e.id)}">
-      <div class="big-top"><b>${esc(String(e.name).replace(/\s*\([^)]*예시[^)]*\)/, ""))}</b>${e.area === "other" ? `<span class="big-st">다른 골목 콜라보</span>` : e.status ? `<span class="big-st">${esc(String(e.status).split(" — ")[0])}</span>` : ""}</div>
+      <div class="big-top"><b>${esc(String(e.name).replace(/\s*\([^)]*예시[^)]*\)/, ""))}</b>${e.area === "other" ? `<span class="big-st">다른 골목 콜라보</span>` : e.status ? `<span class="big-st">${esc(String(e.status).split(" — ")[0].replace(/\(E\)/g, "(예정)").replace("예정(예정)", "예정"))}</span>` : ""}</div>
       <ul class="big-info">
         <li><i aria-hidden="true">🗓️</i><span>${esc(bigDates(e))}${e.endTime ? ` · ${esc(e.endTime)} 끝` : ""}${isYmd(e.start) ? "" : ` <small class="big-tbd">· 날짜 확정 뒤 알림</small>`}</span></li>
         <li><i aria-hidden="true">📍</i><span>${esc(e.place || "")}${e.areaLabel ? ` · ${esc(e.areaLabel)}` : ""}</span></li>
         <li><i aria-hidden="true">👥</i><span>예상 인파 ${esc(peopleTxt(e.visitors))}</span></li>
       </ul>
       <div class="big-bar" aria-label="약속 ${n}/${V.min}곳"><i style="width:${Math.min(100, (n / V.min) * 100)}%"></i></div>
-      <p class="big-n">이 행사 밤 골목 약속 <b>${n}/${V.min}곳</b>${formed ? ` <em class="big-ok">성립 — 주최 측·구청 안내 가능</em>` : ` · ${V.min - n}곳 더 모이면 성립`}${mine ? " · 내 가게 포함" : ""}</p>
-      <p class="big-sales">행사 밤 예상 매출(E)${s.val != null ? ` <b>약 ${man(s.val)}원</b>` : ""}<br><small>${s.val != null ? esc(s.txt) : `= 지난밤 시간대 매출 × (행사 밤 예상 지수 ÷ 그때 실측 지수) · ${esc(s.txt)}`} · 행사 밤 실측이 쌓이면 그 기록으로 추천</small></p>
+      <p class="big-n">끝나고 갈 골목 <b>${st.filter((x) => x.formed).length}/${st.length}곳 성립</b>${formed ? ` <em class="big-ok">— 주최 측·구청 안내 가능</em>` : ""}</p>
+      <ul class="big-alleys">${alleyRows}</ul>
+      <p class="big-sales">행사 밤 예상 매출(예정)${s.val != null ? ` <b>약 ${man(s.val)}원</b>` : ""}<br><small>${s.val != null ? esc(s.txt) : `= 지난밤 시간대 매출 × (행사 밤 예상 지수 ÷ 그때 실측 지수) · ${esc(s.txt)}`} · 행사 밤 실측이 쌓이면 그 기록으로 추천</small></p>
       <div class="big-act">
         ${!me ? `<span class="note">로그인한 가게 기준으로 약속해요</span>`
           : !mine ? `<button type="button" class="btn gold sm" data-bigp="${esc(e.id)}">이 행사 밤 연장 약속</button>`
@@ -1175,12 +1280,12 @@ function bindBig() {
 function hostPreview(e) {
   let el = $("#hostModal");
   if (!el) { el = document.createElement("div"); el.id = "hostModal"; el.className = "host-modal"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "주최 측용 안내 페이지 미리 보기"); document.body.append(el); }
-  const a = myArea(), n = e ? bigCount(e) : 0;
+  const a = myArea(), st = e ? alleyStats(e) : [alleyStat({ id: "-", area: a.id }, a.id)];
   const link = `${location.origin}/guest.html?tab=event`;
   el.innerHTML = `<div class="host-box">
     <div class="nh-head"><small>주최 측용 안내 페이지 미리 보기 · 5곳 성립 뒤 자동 생성</small><button type="button" class="nh-close" data-hclose aria-label="닫기">닫기</button></div>
     <h3>${esc(e?.name || "행사")} 끝나고 열린 골목</h3>
-    <p class="host-line"><b>${esc(e?.areaLabel || a.label)} ${n}곳</b> · ${HL(MIN_UNTIL())}까지${e?.endTime ? ` · 행사 ${esc(e.endTime)} 끝` : ""}</p>
+    ${st.map((x) => `<p class="host-line${x.formed ? "" : " wait"}"><b>${esc(x.label)} ${x.n}곳</b> · ${x.formed ? `${HL(MIN_UNTIL())}까지` : `모집 중(${V.min - x.n}곳 더)`}${e?.endTime ? ` · 행사 ${esc(e.endTime)} 끝` : ""}${x.formed && x.names.length ? `<br><small>${x.names.map(esc).join(" · ")}</small>` : ""}</p>`).join("")}
     <div class="host-qr"><i aria-hidden="true">QR</i><span>손님 화면 링크<br><code>${esc(link)}</code></span></div>
     <p class="note">출구·안내판에 이 QR을 두면 관람객이 열린 골목과 자리 상황을 바로 봐요<br>(주최 측 안내는 제안 예정·미협의)</p>
   </div>`;

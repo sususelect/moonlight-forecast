@@ -30,7 +30,7 @@ test("시연 한 바퀴", async (t) => {
 
   let v = (await call("/api/state")).body;
   const cafe = () => v.areas.find((a) => a.id === "POI068");
-  assert.equal(v.stores.length, 8);
+  assert.equal(v.stores.length, 11);
   assert.equal(cafe().pledge.count, 4);
   assert.equal(cafe().pledge.formed, false);
 
@@ -60,6 +60,6 @@ test("시연 한 바퀴", async (t) => {
   assert.equal((await call("/%2e%2e/config.json")).status, 404);
 
   v = (await call("/api/reset", {})).body;
-  assert.equal(v.stores.length, 8);
+  assert.equal(v.stores.length, 11);
   assert.equal(cafe().pledge.formed, false);
 });

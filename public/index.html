@@ -35,11 +35,11 @@
     <a class="logo" href="#top" aria-label="달빛예보 처음으로"><span class="moon" aria-hidden="true"></span>달빛예보</a>
     <button class="menu" id="menuBtn" type="button" aria-expanded="false" aria-controls="siteNav">메뉴</button>
     <nav class="tabs" id="siteNav" aria-label="페이지 안 이동">
-      <button type="button" data-tab="map">내일 밤 예보</button>
+      <button type="button" data-tab="map">내일 밤 예보·지도</button>
       <button type="button" data-tab="week">이번 주</button>
       <button type="button" data-tab="events-sec">주요 행사</button>
       <button type="button" data-tab="store">예상 매출</button>
-      <button type="button" data-tab="lit" class="more-tab">연장 가게 지도</button>
+      <button type="button" data-tab="lit" class="more-tab" hidden>연장 가게 지도</button>
       <button type="button" data-tab="ads" class="more-tab">행사 공동 홍보</button>
       <button type="button" data-tab="report" class="more-tab">지난밤 결과</button>
     </nav>
@@ -78,6 +78,29 @@
 </section>
 
 <main>
+  <!-- 12-19 02:20 사장님: "몇 시까지 할 건지 넣는 칸이 단추에도 홈페이지 어디에도 없다" → 행사 밤·평상시 공통 '내일 밤 연장 신청' 칸(오른쪽 고정 단추는 여기로 데려옴) -->
+  <section class="sec extend" id="extend">
+    <div class="wrap">
+      <header class="sec-head">
+        <h2>내일 밤 연장 신청</h2>
+        <p>몇 시까지 열지 고르고 신청하면<br>골목 약속과 손님 화면에 바로 반영돼요.<br>신청 뒤에는 네이버 영업시간도 바꿔 주세요.</p>
+      </header>
+      <div class="extend-card" id="extendCard">
+        <div class="ex-grid">
+          <label class="q"><span class="qt">날짜</span><select id="extendDate" aria-label="연장할 날짜"></select><span class="qh">지금은 내일 밤만 · 다른 날짜는 추후 개발</span></label>
+          <label class="q"><span class="qt">몇 시까지</span><select id="extendUntil" aria-label="몇 시까지 열지"></select><span class="qh" id="extendHint"></span></label>
+        </div>
+        <div class="ex-act">
+          <button type="button" class="btn gold ex-btn" id="extendBtn">연장 신청</button>
+          <button type="button" class="naver-go ex-naver" id="extendNaver" disabled>네이버 지도 영업시간 바꾸러 가기 ↗</button>
+          <button type="button" class="apply-how ex-how" id="extendHow">바꾸는 법 보기</button>
+        </div>
+        <p class="ex-state" id="extendState" aria-live="polite"></p>
+        <div class="ex-seat" id="extendSeat"></div>
+      </div>
+    </div>
+  </section>
+
   <section class="sec" id="forecast">
     <div class="wrap">
       <header class="sec-head">
@@ -90,6 +113,14 @@
         </div>
       </header>
       <div id="areaCards" class="areas one"></div>
+      <!-- 12-19 02:20 사장님: "연장 가게 지도는 따로 빼지 말고 맨 처음 '내일 밤 시간대별 예보' 안에" → ① 안쪽 맨 아래(id #lit·#maps 그대로, 캡처 스크립트가 씀) -->
+      <section class="sub-sec" id="lit">
+        <header class="sub-head">
+          <h3>내일 밤 연장 가게 지도</h3>
+          <p>내일 밤 함께 늦게 열기로 한 가게를 지도에 표시해요.<br>표시를 누르면 어떤 가게인지, 몇 시까지 여는지 나와요.</p>
+        </header>
+        <div class="maps" id="maps"></div>
+      </section>
     </div>
   </section>
 
@@ -152,17 +183,7 @@
     </div>
   </section>
 
-  <div class="more-div" role="separator"><div class="wrap"><h2>더 보기</h2><p>연장 가게 지도 · 행사 공동 홍보 · 지난밤 결과</p></div></div>
-
-  <section class="sec more" id="lit">
-    <div class="wrap">
-      <header class="sec-head">
-        <h2>연장 가게 지도</h2>
-        <p>내일 밤 함께 늦게 열기로 한 가게를 지도에 표시해요.<br>표시를 누르면 어떤 가게인지, 몇 시까지 여는지 나와요.</p>
-      </header>
-      <div class="maps" id="maps"></div>
-    </div>
-  </section>
+  <div class="more-div" role="separator"><div class="wrap"><h2>더 보기</h2><p>행사 공동 홍보 · 지난밤 결과</p></div></div>
 
   <section class="sec more alt" id="ads">
     <div class="wrap">
@@ -186,7 +207,7 @@
 </main>
 
 <aside class="apply" id="apply" aria-label="내일 밤 연장 영업 신청">
-  <button type="button" class="apply-btn" id="applyBtn"><b>내일 밤 연장 영업 신청</b><small>달빛예보에 표시 + 네이버 영업시간 바로 바꾸기</small></button>
+  <button type="button" class="apply-btn" id="applyBtn"><b>내일 밤 연장 신청 → 몇 시까지 고르기</b><small>신청 칸으로 이동 · 몇 시까지 열지 고르고 신청</small></button>
   <button type="button" class="naver-go" id="naverGoBtn" disabled>네이버 지도 영업시간 바꾸러 가기 ↗</button>
   <div class="apply-cancel-row"><div class="mb-row"><button type="button" class="mb-x sub" id="applySub" hidden>대타 구함</button><button type="button" class="mb-x" id="applyCancel" hidden>신청 취소</button></div><p class="penalty" id="applyWarn" hidden></p></div>
   <div class="my-box" id="myDates" aria-live="polite"></div>

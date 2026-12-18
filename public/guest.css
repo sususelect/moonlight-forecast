@@ -61,14 +61,20 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .g-big { padding-top:12px; }
 .g-big-h { font-size:13px; font-weight:700; color:var(--lamp-d); margin-bottom:6px; }
 .g-big-list { list-style:none; display:grid; gap:6px; }
-.g-big-item { width:100%; display:grid; grid-template-columns:auto minmax(0, 1fr) auto; gap:10px; align-items:center; min-height:48px; padding:8px 12px; border-radius:14px; background:var(--alt); border:1px solid var(--line); }
+.g-big-item { display:grid; gap:6px; padding:8px 12px 9px; border-radius:14px; background:var(--alt); border:1px solid var(--line); }
 .g-big-item.on { background:var(--lamp-soft); border-color:var(--lamp-line); }
-.g-big-item:hover { border-color:var(--lamp); }
+.g-big-main { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:10px; align-items:center; min-height:40px; }
 .g-big-when { flex:none; font-size:13px; font-weight:800; color:var(--lamp-d); white-space:nowrap; }
 .g-big-b { min-width:0; display:flex; flex-direction:column; }
 .g-big-b b { font-size:14px; line-height:1.3; letter-spacing:-.02em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .g-big-b small { font-size:13px; color:var(--mute); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.g-big-go { font-size:13px; font-weight:700; color:var(--mute); white-space:nowrap; }
+/* 행사 하나에 골목 2~3개: 성립한 골목은 단추, 성립 전은 회색 '모집 중 4/5' */
+.g-big-alleys { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:13px; }
+.g-big-al { color:var(--mute); font-weight:600; }
+.g-big-go { min-height:34px; padding:0 12px; border-radius:999px; background:var(--ink); color:var(--paper); font-size:13px; font-weight:700; white-space:nowrap; }
+.g-big-go:hover { opacity:.9; }
+.g-big-wait { display:inline-flex; align-items:center; gap:4px; min-height:34px; padding:0 12px; border-radius:999px; background:var(--paper); border:1px dashed var(--line2); color:var(--faint); font-size:13px; font-weight:600; white-space:nowrap; }
+.g-big-wait small { font-size:13px; }
 
 /* ① 성립된 골목이 없을 때 */
 .g-noformed { margin:16px 16px 8px; padding:28px 20px 24px; border-radius:22px; background:linear-gradient(180deg, var(--alt), var(--paper)); border:1px solid var(--line); text-align:center; display:flex; flex-direction:column; align-items:center; gap:8px; }
@@ -95,6 +101,14 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .g-chip small { font-size:13px; color:var(--mute); line-height:1.3; }
 .g-chip.on { border:2px solid var(--lamp); box-shadow:0 0 0 4px rgba(232,163,61,.22); padding:10px 12px; background:linear-gradient(150deg, #fff6e6, hsla(var(--h), 55%, 90%, 1)); }
 .g-live { width:7px; height:7px; border-radius:50%; background:var(--g); box-shadow:0 0 6px rgba(31,122,92,.6); }
+/* 예정 골목(확장 골목) 칩: 고를 수 없음, 기준 행사만 작은 글로 */
+.g-ext { padding-bottom:4px; }
+.g-ext-list { list-style:none; }
+.g-chip.ext { width:150px; justify-content:flex-start; cursor:default; background:linear-gradient(150deg, hsla(var(--h), 30%, 96%, 1), hsla(var(--h), 25%, 92%, 1) 75%); border:1px dashed hsla(var(--h), 30%, 60%, .7); }
+.g-chip.ext .g-chip-tag { color:var(--mute); }
+.g-ext-now { font-size:13px; color:var(--lamp-d); font-weight:700; line-height:1.35; }
+.g-chip.ext { min-height:120px; width:168px; }
+.g-ext-why { font-size:13px; color:var(--mute); line-height:1.35; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 
 /* ① 고른 골목 한 줄 요약(탭 밑에 붙어 다님) */
 .g-sum { position:sticky; top:calc(var(--top) + var(--modes)); z-index:30; min-height:var(--sum); display:flex; align-items:center; gap:8px; padding-top:6px; padding-bottom:6px; background:rgba(255,255,255,.96); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border-bottom:1px solid var(--line); font-size:13px; color:var(--mute); }
@@ -272,6 +286,7 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .g-promo { width:100%; display:grid; gap:3px; padding:14px; border-radius:18px; border:1px solid var(--lamp-line); background:linear-gradient(135deg, var(--lamp-soft), #fff 70%); }
 .g-promo-tag { font-size:13px; color:var(--lamp-d); font-weight:700; }
 .g-promo b { font-size:16px; letter-spacing:-.02em; }
+.g-ex-badge { font-size:13px; font-weight:700; color:var(--mute); white-space:nowrap; } /* 수익 모델 시연 요소 표시(사장님 12-19: 올라간 것 옆에 (예시)) */
 .g-promo-desc { font-size:13px; color:var(--mute); }
 .g-promo-foot { font-size:13px; color:var(--mute); font-weight:600; }
 
@@ -285,19 +300,19 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .g-alleycard-until { color:var(--mute); background:rgba(255,255,255,.7); padding:3px 10px; border-radius:999px; line-height:1.3; }
 .g-alleycard-until b { color:var(--lamp-d); font-weight:800; }
 .g-alleycard-name { font-size:19px; font-weight:800; letter-spacing:-.03em; line-height:1.2; }
+.g-alleycard-full { font-size:13px; font-weight:600; color:var(--mute); white-space:nowrap; }
+#gOpenExt { margin-top:8px; }
+#gOpenExt > li { flex:none; width:230px; scroll-snap-align:start; display:flex; }
+#gOpenExt .g-alleycard { width:100%; }
+.g-alleycard.ext { background:linear-gradient(150deg, hsla(var(--h), 30%, 96%, 1), hsla(var(--h), 25%, 92%, 1) 80%); border:1px dashed hsla(var(--h), 30%, 60%, .7); padding:12px 14px; gap:3px; }
+.g-alleycard.ext .g-alleycard-tag { color:var(--mute); }
+.g-alleycard.ext .g-alleycard-name { font-size:17px; display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
 .g-alleycard-meta { font-size:13px; color:var(--mute); }
 .g-alleycard-act { display:flex; gap:8px; margin-top:4px; flex-wrap:wrap; }
 .g-alleycard-btn { min-height:40px; padding:0 14px; border-radius:999px; background:var(--ink); color:var(--paper); font-size:13px; font-weight:700; white-space:nowrap; }
 .g-alleycard-btn.ghost { background:rgba(255,255,255,.75); color:var(--ink); border:1px solid var(--line2); }
 .g-alleycard-btn:hover { opacity:.9; }
 .g-store-chk { font-size:13px; color:var(--faint); }
-/* ② 골목별 평소 마감 한 줄 */
-.g-usual { list-style:none; display:grid; gap:6px; padding-top:4px; }
-.g-usual-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:8px 12px; border-radius:14px; background:var(--alt); border:1px solid var(--line); font-size:13px; color:var(--mute); line-height:1.4; }
-.g-usual-alley { color:var(--ink); font-weight:800; font-size:14px; }
-.g-usual-kinds { flex:1 1 200px; min-width:0; }
-.g-usual-n { white-space:nowrap; color:var(--lamp-d); font-weight:700; }
-.g-usual-n b { color:var(--lamp-d); font-weight:800; }
 .g-open-head { padding-top:14px; padding-bottom:10px; background:linear-gradient(180deg, var(--alt), var(--paper)); }
 .g-open-head .g-sec-sub { margin-top:6px; }
 .g-open-tools { display:flex; flex-direction:column; gap:4px; padding-top:8px; }
@@ -326,22 +341,19 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 /* 바닥(한 줄) */
 .g-foot { margin-top:24px; padding:18px 16px 28px; border-top:1px solid var(--line); font-size:13px; color:var(--mute); text-align:center; }
 
-/* 넓은 화면: 왼쪽은 앱 너비 한 줄, 오른쪽은 지도(따라다님, 260px → 크게 보기 420px) */
-@media (min-width: 1020px) {
-  .g-top, .g-modes { padding-left:32px; padding-right:32px; }
-  .g-modes-in { max-width:560px; }
+/* 중간 폭(태블릿·좁은 PC 창): 한 단이되 가운데 정렬, 카드가 너무 길게 늘어나지 않게 */
+/* PC·태블릿(900px~, 1440×900 포함): 한 단 최대 760px 가운데 정렬(사장님 12-19 02:28 "지도가 중요한 게 아니야" — 오른쪽 큰 지도 열 없음).
+   지도는 흐름 안의 작은 카드(250px, '지도 크게 보기'로 420px). 모바일 모양은 그대로 */
+@media (min-width: 900px) {
+  .g-top { padding:0 32px; }
+  .g-modes { padding-left:32px; padding-right:32px; }
+  .g-modes-in { max-width:760px; margin:0 auto; }
   .g-mode small { display:inline; margin-left:4px; }
-  .g-pane { display:grid; grid-template-columns:minmax(0, 560px) minmax(0, 1fr); column-gap:28px; padding:0 32px 0 0; max-width:1440px; margin:0 auto; width:100%; }
-  .g-pane > *, .g-pane-body > * { grid-column:1; padding-left:32px; padding-right:4px; }
-  .g-noformed { margin:16px 4px 8px 32px; }
-  .g-alleys { border-radius:0 0 28px 0; padding-top:22px; }
-  .g-mapsec { grid-column:2; grid-row:1 / span 30; align-self:start; position:sticky; top:calc(var(--top) + var(--modes) + 16px); padding:16px 0 0; }
-  .g-mapbox { height:260px; border-radius:22px; }
+  .g-pane, .g-foot { max-width:760px; margin-left:auto; margin-right:auto; width:100%; }
+  .g-alleys { border-radius:0 0 28px 28px; padding-top:22px; }
+  .g-mapbox { height:250px; border-radius:22px; }
   .g-mapbox.big { height:420px; }
   .g-night-bars { height:74px; }
-  .g-chips, .g-filters, .g-after-list { margin-left:-32px; margin-right:-4px; padding-left:32px; scroll-padding-left:32px; }
-  .g-sum { margin-left:0; }
-  .g-foot { max-width:1440px; margin-left:auto; margin-right:auto; width:100%; }
 }
 @media (max-width: 360px) {
   .g-store-until strong { font-size:19px; }
