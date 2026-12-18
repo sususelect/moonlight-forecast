@@ -367,8 +367,8 @@ function chart(a, legend) {
 const moons = (count, min) => Array.from({ length: min }, (_, i) => `<i class="${i < count ? "on" : ""}"></i>`).join("");
 const pledgeLine = (a) => `<div class="pledge ${a.pledge.formed ? "ok" : ""}">
     <div class="moons" aria-hidden="true">${moons(a.pledge.count, V.min)}</div>
-    <div><b>${a.pledge.formed ? `약속 성립 — ${a.pledge.count}곳 모두 ${HL(MIN_UNTIL())}까지 함께 엽니다` : `내일 함께 연장 ${a.pledge.count}/${V.min}곳`}</b>
-    <small>${a.pledge.formed ? "그 뒤는 가게마다 · 이 결과로 발주·근무를 정하세요" : `${a.pledge.need}곳 더 모이면 성립(5곳 모두 ${HL(MIN_UNTIL())}까지) · 마감 ${esc(V.deadline)}`}</small></div>
+    <div><b>${a.pledge.formed ? `약속 성립 — ${a.pledge.count}곳 모두 최소 시각 이상 함께 엽니다` : `내일 함께 연장 ${a.pledge.count}/${V.min}곳`}</b>
+    <small>${a.pledge.formed ? "최소 시각 = 평상시 23시 · 행사 밤은 행사 끝 + 2시간 · 그 뒤는 가게마다 · 이 결과로 발주·근무를 정하세요" : `${a.pledge.need}곳 더 모이면 성립(5곳 모두 최소 시각 이상) · 마감 ${esc(V.deadline)}`}</small></div>
   </div>`;
 
 // ── 첫 화면 카드 ──
@@ -572,7 +572,7 @@ function syncUntil(keep) {
   const opts = untilSteps(c);
   sel.innerHTML = opts.length ? opts.map((h) => `<option value="${h}">${HL(h)}까지</option>`).join("") : `<option value="${c}">더 늦게 열지 않음</option>`;
   sel.value = String(opts.includes(prev) ? prev : opts.length ? opts[opts.length - 1] : c);
-  const hint = $("#untilHint"); if (hint) hint.textContent = `약속은 5곳 모두 ${HL(minU)}까지 여는 게 조건이에요 · 더 늦게는 가게마다`;
+  const hint = $("#untilHint"); if (hint) hint.textContent = `약속은 5곳 모두 최소 시각(평상시 23시 · 행사 밤은 행사 끝 + 2시간) 이상 여는 게 조건이에요 · 더 늦게는 가게마다`;
 }
 function syncTarget(keep) {
   const sel = $("#targetSel"); if (!V) return;
@@ -783,7 +783,7 @@ function renderApply() {
   const sb = $("#applySub"); if (sb) { sb.hidden = !me?.pledged; sb.onclick = () => subFor((V.areas.find((x) => x.id === me.area) || curArea()).label, V.night); }
   const ng = $("#naverGoBtn"); if (ng) ng.disabled = !me?.pledged;   // 신청함 → 네이버 지도 영업시간 단추 켜짐(취소하면 다시 꺼짐)
   const cx = $("#applyCancel"); if (cx) { cx.hidden = !me?.pledged; cx.onclick = async () => { if (me?.pledged) { await pledgeTomorrow(me, false, me.until); render(); } }; }
-  d.textContent = `위 '내일 밤 연장 신청' 칸에서 몇 시까지 열지 고르고 신청 → 신청 뒤 네이버 영업시간 바꾸기(${NAVER_GUIDE.deadline || "전날 21시"}까지) · 약속은 5곳 모두 ${HL(MIN_UNTIL())}까지 여는 게 조건(그 뒤는 가게마다)`;
+  d.textContent = `위 '내일 밤 연장 신청' 칸에서 몇 시까지 열지 고르고 신청 → 신청 뒤 네이버 영업시간 바꾸기(${NAVER_GUIDE.deadline || "전날 21시"}까지) · 약속은 5곳 모두 최소 시각(평상시 23시 · 행사 밤은 행사 끝 + 2시간) 이상 여는 게 조건(그 뒤는 가게마다)`;
   renderMyDates(me); renderMySeat(me); renderMyNotes(); renderExtend();
 }
 // ── 오른쪽 패널에 계속 보이는 두 칸(12-18 밤, 사장님 말): 내 신청 날짜 · 오늘 밤 좌석 상태 ──
@@ -875,12 +875,12 @@ function renderExtend() {
   uSel.innerHTML = opts.length ? opts.map((h) => `<option value="${h}">${HL(h)}까지</option>`).join("") : `<option value="${until}">더 늦게 열지 않음</option>`;
   uSel.value = String(opts.includes(until) ? until : opts[opts.length - 1] ?? until);
   uSel.disabled = !!me.pledged || !opts.length;
-  hint.textContent = `${kindOf(me.kind)} · 평소 ${HL(Number(me.usualClose) || KINDS[kindOf(me.kind)].close)} 마감 → 새벽 5시까지 30분 단위로 고를 수 있어요 · 약속은 5곳 모두 ${HL(MIN_UNTIL())}까지가 조건`;
+  hint.textContent = `${kindOf(me.kind)} · 평소 ${HL(Number(me.usualClose) || KINDS[kindOf(me.kind)].close)} 마감 → 새벽 5시까지 30분 단위로 고를 수 있어요 · 약속은 5곳 모두 최소 시각(평상시 23시 · 행사 밤은 행사 끝 + 2시간) 이상이 조건`;
   uSel.onchange = () => { saveCalcUntil(uSel.value); syncUntil(uSel.value); renderStore(); renderExtend(); };
   const pick = () => Number(uSel.value) || until;
   if (me.pledged) {
     btn.hidden = true; nv.disabled = false;
-    st.innerHTML = `<span class="pledged-tag">신청함 · ${mdw(V.night)} 밤 ${HL(until)}까지</span><span class="pr-btns"><button type="button" class="mb-x sub" id="extendSub">대타 구함</button><button type="button" class="mb-x" id="extendCancel">취소</button></span><small class="ex-note">${a.pledge.formed ? `약속 성립 — ${a.pledge.count}곳 모두 ${HL(MIN_UNTIL())}까지 함께 엽니다` : `같은 골목 ${a.pledge.count}/${V.min}곳 · ${a.pledge.need}곳 더 모이면 성립`} · 손님 화면에 바로 보여요</small>`;
+    st.innerHTML = `<span class="pledged-tag">신청함 · ${mdw(V.night)} 밤 ${HL(until)}까지</span><span class="pr-btns"><button type="button" class="mb-x sub" id="extendSub">대타 구함</button><button type="button" class="mb-x" id="extendCancel">취소</button></span><small class="ex-note">${a.pledge.formed ? `약속 성립 — ${a.pledge.count}곳 모두 최소 시각 이상 함께 엽니다` : `같은 골목 ${a.pledge.count}/${V.min}곳 · ${a.pledge.need}곳 더 모이면 성립`} · 손님 화면에 바로 보여요</small>`;
     $("#extendCancel").onclick = async () => { await pledgeTomorrow(me, false, me.until); render(); };
     $("#extendSub").onclick = () => subFor(a.label, V.night);
     const cur = loadSeats()[me.id];

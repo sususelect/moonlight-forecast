@@ -32,7 +32,7 @@
       "hourCost": 29000,
       "usualClose": 21,
       "pledged": true,
-      "until": 23,
+      "until": 24,
       "seat": "조금",
       "lat": 37.543407,
       "lng": 127.05534
@@ -68,7 +68,7 @@
       "hourCost": 20000,
       "usualClose": 20,
       "pledged": true,
-      "until": 23,
+      "until": 24,
       "seat": "여유",
       "lat": 37.543258,
       "lng": 127.052251
@@ -174,7 +174,7 @@
       "usualClose": 21,
       "usualCloseNote": "평소 마감 미확인(가정)",
       "pledged": true,
-      "until": 23,
+      "until": 24,
       "seat": "여유",
       "lat": 37.547478,
       "lng": 127.047006
