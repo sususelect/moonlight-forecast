@@ -516,7 +516,7 @@ function renderCalendar() {
     const why = x ? "" : [hol && !(cd?.why || "").includes(hol.name.slice(0, 2)) ? `${hol.name} 공휴일` : "", cd?.why || ""].filter(Boolean).join(" · ");
     const list = x ? [] : pledgesOn(date, a), kc = kindCount(list), n = list.length;
     return `<tr class="${cd?.kind || "none"}${hol ? " hol" : ""}${date === V.night ? " tmr" : ""}">
-      <td class="dd">${date === V.night ? "<em>내일</em>" : ""}${mdw(date)}${cd?.kind === "sim" ? "<sup>E</sup>" : ""}</td>
+      <td class="dd">${date === V.night ? "<em>내일</em>" : ""}${mdw(date)}${cd?.kind === "sim" ? "<sup>예정</sup>" : ""}</td>
       <td class="ix">${cell(v)}</td>
       <td class="why" data-l="이유">${x ? "" : `<span class="wk-why">${esc(why) || "평소"}</span>`}</td>
       <td class="evs" data-l="주요 행사">${evLine(evs)}</td>
