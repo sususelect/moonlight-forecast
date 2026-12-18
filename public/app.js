@@ -158,7 +158,7 @@ function renderReport() {
     }).join("");
     return `<div class="panel">
       <h2>${esc(a.label)} · ${V.night.slice(5)} 하룻밤 성적표</h2>
-      <div class="verdict">${r.judged ? `실제 기록 ${r.judged}시간 채점` : "아직 실제 기록 없음 — 그날 21~24시 기록이 들어오면 채워집니다"}</div>
+      <div class="verdict">${r.judged ? `실제 기록 ${r.judged}시간 채점` : "아직 실제 기록 없음 — 그날 21~23시 기록이 들어오면 채워집니다"}</div>
       <table><tr><th>예보</th><th>적중</th><th>'높음' 맞힘</th><th>실제 높음 잡음</th></tr>${sum}</table>
       <table><tr><th>시간</th><th>전날 예보</th><th>재확인</th><th>실제</th><th>판정(전날/재확인)</th></tr>${rows}</table>
       <p class="note">실제 = 그 시간 실시간 도시데이터 인구를 같은 식(평소 대비)으로 계산. 구간이 같으면 맞음(높음 115↑ · 보통 85~114 · 낮음 85↓). 단순 예보는 늘 '보통'이라 '높음'을 미리 잡지 못합니다.</p>
