@@ -95,8 +95,7 @@ export function pickRow(r, areas = AREAS) {
     if (d <= a.radius && (!best || d < best.d)) best = { id, d };
   }
   if (!best) return null;
-  return { name: String(r.BPLCNM || "").trim(), kind, uptae: String(r.UPTAENM || "").trim(), area: best.id, lat: ll[0], lng: ll[1],
-           addr: String(r.RDNWHLADDR || r.SITEWHLADDR || "").trim() };
+  return { name: String(r.BPLCNM || "").trim(), kind, uptae: String(r.UPTAENM || "").trim(), area: best.id, lat: ll[0], lng: ll[1] };
 }
 
 function key() {

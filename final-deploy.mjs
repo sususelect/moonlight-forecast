@@ -1,4 +1,4 @@
-// 달빛예보 12-19 06:30 마지막 배포 — 한 번에 돈다.
+// 달빛예보 12-19 04:00 마지막 배포 — 한 번에 돈다.
 //   node final-deploy.mjs          연습(기본): 기록 읽기 → 정적판 → 시험 → 올리기 준비 확인(안 올림) → 연습 영상
 //   node final-deploy.mjs --go     실제: 위와 같고 Vercel 운영 주소에 직접 올린 뒤 영상(영상 폴더 mp4 덮어씀)
 //   --force       (--go 때) 밤 21~23시 실제 기록이 비어도 올림
@@ -131,7 +131,7 @@ step("시각 확인", "ok", GO ? `지금 ${kst()}, 마감 ${DEADLINE}` : "연습
   if (late.length) step("정적판: 새벽 실제 기록", lateMissing.length ? "warn" : "ok", lateMissing.length ? `빈칸 ${lateMissing.length}칸 (${lateMissing.slice(0, 3).join(", ")}…) — 멈추지는 않음` : `두 상권 ${late.map((h) => h - 24).join("·")}시 모두 있음`);
   if (!missing.length) step("정적판: 밤 실제 기록", "ok", "두 상권 21·22·23시 모두 있음");
   else if (GO && !FORCE) step("정적판: 밤 실제 기록", "fail", `빈칸 ${missing.join(", ")} — 그래도 올리려면 --go --force`);
-  else step("정적판: 밤 실제 기록", "warn", `빈칸 ${missing.length}칸 (${missing.slice(0, 3).join(", ")}…)${GO ? " — --force 로 올림" : " — 연습이라 계속, 06:30엔 채워져 있어야 함"}`);
+  else step("정적판: 밤 실제 기록", "warn", `빈칸 ${missing.length}칸 (${missing.slice(0, 3).join(", ")}…)${GO ? " — --force 로 올림" : " — 연습이라 계속, 04:00엔 채워져 있어야 함"}`);
 
   const files = listFiles(DIST);
   const bad = files.filter((f) => /(^|\/)(state\.json|raw\/|\.env|.*key.*|\.vercel_token)/i.test(f.file) || !/\.(html|js|mjs|css|json)$/.test(f.file));
@@ -167,7 +167,7 @@ let deployed = false;
         name: VERCEL.name, project: VERCEL.projectId, target: "production",
         files: files.map((f) => ({ file: f.file, sha: f.sha, size: f.size })),
         projectSettings: { framework: null, buildCommand: null, installCommand: null, outputDirectory: null },
-        meta: { note: "12-19 06:30 final (final-deploy.mjs)" },
+        meta: { note: "12-19 04:00 final (final-deploy.mjs)" },
       }), { "content-type": "application/json" });
       log(`  배포 ${d.id} 만듦, 준비 기다림…`);
       let state = d.readyState;

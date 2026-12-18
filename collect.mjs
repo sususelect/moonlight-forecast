@@ -101,7 +101,7 @@ export function addActual(actuals, forecast, parsedByArea, baseline, hour, conf 
     const nowPop = forecast?.areas?.[a.id]?.nowPop;
     const rec = (next[a.id] ||= { samples: [], hours: {} });
     rec.samples.push({ at: p.at || stamp(), pop: p.now, congest: p.congest });
-    const sameHour = rec.samples.filter((s) => Number(String(s.at).slice(11, 13)) === hour).map((s) => s.pop);
+    const sameHour = rec.samples.filter((s) => Number(String(s.at).slice(11, 13)) === hour % 24).map((s) => s.pop);
     const avg = sameHour.reduce((x, y) => x + y, 0) / sameHour.length;
     rec.hours[hour] = { pop: Math.round(avg), index: guestIndex(avg, nowPop, base[hour], base[conf.nowHour]) };
   }

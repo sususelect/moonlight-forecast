@@ -864,7 +864,7 @@ function renderReport() {
       <div class="tiles">${tiles}</div>
       <table class="rt"><thead><tr><th>시간</th><th>전날 예보</th><th>재확인</th><th>실제</th><th class="c">맞음<br><small>전날·재확인</small></th></tr></thead><tbody>${rows}</tbody></table>
       ${salesRows ? `<h3 style="margin-top:18px">가게가 넣은 어젯밤 매출</h3><table><tr><th>가게</th><th>예상</th><th>실제</th></tr>${salesRows}</table>` : ""}
-    </div><div class="acc"><p class="note" style="margin-top:0">실제 = 그 시간 서울시 실시간 인구를 같은 식(평소 = 100)으로 계산. 구간이 같으면 맞음(높음 115↑ · 보통 85~114 · 낮음 85↓). 늘 '평소'라고 하면 붐비는 밤을 미리 잡지 못합니다. 하룻밤(21시~${HL(BAR_END)}) 기록이라 표본이 작아요 — 시범 운영에서 밤마다 쌓아 공개. 서비스에서는 다음 날 10시에 내지만, 본선은 제출 마감 때문에 12-19 06:30 배포본에 넣었습니다.</p></div>`
+    </div><div class="acc"><p class="note" style="margin-top:0">실제 = 그 시간 서울시 실시간 인구를 같은 식(평소 = 100)으로 계산. 구간이 같으면 맞음(높음 115↑ · 보통 85~114 · 낮음 85↓). 늘 '평소'라고 하면 붐비는 밤을 미리 잡지 못합니다. 하룻밤(21시~${HL(BAR_END)}) 기록이라 표본이 작아요 — 시범 운영에서 밤마다 쌓아 공개. 서비스에서는 다음 날 10시에 내지만, 본선은 제출 마감 때문에 12-19 04:00 배포본에 넣었습니다.</p></div>`
     + renderAccuracy(B ? B.fcstAcc : V.fcstAcc);
 }
 
