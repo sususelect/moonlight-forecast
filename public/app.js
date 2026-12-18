@@ -964,6 +964,8 @@ function initApply() {
     toast(ok ? "링크를 복사했어요" : link);
   });
 }
+// 02:45 사장님: 식자재·운영 제휴 광고 자리(예시) — 누르면 아무 데도 안 가고 토스트만
+document.querySelectorAll("#partnerAds [data-pa]").forEach((b) => b.onclick = () => toast("광고 자리(예시) — 제안 예정·미협의"));
 // 로그인 화면 '이미 쓰는 서비스로 시작(예정)' — 협약 전이라 눌러도 안내만(제안 예정·미협의)
 document.querySelectorAll(".lp-chip").forEach((b) => b.onclick = () => toast("곧 열려요 — 지금은 사업자등록번호로 로그인해 주세요"));
 // 이웃 가게 초대로 들어왔으면 한 번만 알림
@@ -1319,6 +1321,7 @@ function renderAds() {
       <form class="form adform" id="adForm">
         <h3>행사 공동 홍보 카드</h3>
         <p class="qh">행사 홍보와 함께 노출 — 손님 화면 위쪽에 한 줄로 떠요.</p>
+        <p class="qh ad-prio"><b>우선 노출(예시)</b> — 성립한 골목의 가게만, 손님 화면 같은 골목 목록에서 위쪽에 '광고' 표시로 떠요 · 제안 예정·미협의</p>
         <label class="q"><span class="qt">한 줄 문구</span><input name="title" required maxlength="40" placeholder="예: 행사 끝나고 23시까지 식사돼요" autocomplete="off"></label>
         <fieldset class="q"><legend class="qt">기간</legend>${periodPick("period")}</fieldset>
         <div class="price-demo">시범 기간 무료</div>
