@@ -69,6 +69,25 @@ function eventsTonight(events, night) {
   }).length;
 }
 
+// 자정(0시) 보정 [사장님 말 12-18 "12시 예측이 높게 내는 건 잘못된 거잖아 … 수정해"]
+// 12-16·17 밤 실측: 서울시 12시간 예측은 0시를 23시의 -13%로 내는데 실제 기록은 -37%(성수) → 0시 칸만 '평소보다 많다'(170)로 튐.
+// 1시 이후 예측은 실제와 맞으므로, 0시 칸은 23시·1시 칸의 중간값으로 둔다(E). 원래 값은 apiPop·apiIndex에 남겨 성적표에서 대조.
+export function midnightFix(hours) {
+  const a = hours[23], m = hours[24], b = hours[25];
+  if (!a || !m || !b || a.rawIndex == null || b.rawIndex == null || m.rawIndex == null) return hours;
+  const mid = (x, y) => (x == null || y == null ? null : Math.round((x + y) / 2));
+  const rawIndex = mid(a.rawIndex, b.rawIndex);
+  hours[24] = {
+    ...m,
+    apiPop: m.pop, apiIndex: m.rawIndex,
+    pop: mid(a.pop, b.pop) ?? m.pop,
+    rawIndex,
+    index: adjust(rawIndex, { eventsEndingNear: 0, rainChance: m.rain ?? 0 }),
+    corrected: "midnight",
+  };
+  return hours;
+}
+
 export function buildForecast(parsedByArea, baseline, conf = cfg) {
   const out = { night: conf.night, madeAt: stamp(), sample: false, source: "서울시 실시간 도시데이터(12시간 인구 예측·날씨·행사) · 기준값: 서울 생활인구", areas: {} };
   for (const a of conf.areas) {
@@ -87,6 +106,7 @@ export function buildForecast(parsedByArea, baseline, conf = cfg) {
         rawIndex: raw,
       };
     }
+    midnightFix(hours);
     out.areas[a.id] = { label: a.label, nowPop: p.now, nowAt: p.at, congest: p.congest, events: p.events, eventsTonight: evN, hours };
   }
   return out;

@@ -262,6 +262,7 @@ function hourNotes(a) {
   for (const [h, list] of Object.entries(byH)) add(Number(h), `행사 ${list.length}곳이 문 닫음(${esc(list[0].name)}${list.length > 1 ? " 등" : ""}) → 골목으로 흘러나옴`);
   for (const [h, x] of Object.entries(fc?.hours || {})) { const c = (x.rawIndex ?? x.index) - x.index; if (c > 0 && x.rain >= 30) add(Number(h), `비 올 확률 ${x.rain}% → ${c}점 낮춤`); }
   add(24, "자정부터는 술집만 계산(식당·카페는 23시까지)");
+  if (fc?.hours?.[24]?.corrected === "midnight") add(24, "자정 칸은 23시·1시 예측의 중간값으로 보정 — 서울시 0시 예측이 직접 잰 기록보다 높게 나와서(시범 때 실측으로 보정값 확정)");
   return Object.entries(notes).map(([h, t]) => [Number(h), t]).filter(([h]) => kvHours().includes(h)).sort((x, y) => x[0] - y[0]);
 }
 

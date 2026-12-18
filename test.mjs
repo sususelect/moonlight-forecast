@@ -2,8 +2,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { guestIndex, adjust, breakeven, pledgeStatus, scorecard, bucket, previewIndex, nightReport, PLEDGE_DEADLINE, hourLabel, nightKey, kindOf } from "./lib/core.mjs";
-import { parseCity, buildForecast, addActual, buildPreview, fromLog, rowToCity, nightHourOf } from "./collect.mjs";
+import { parseCity, buildForecast, addActual, buildPreview, fromLog, rowToCity, nightHourOf, midnightFix } from "./collect.mjs";
 import { buildBaseline, fromRaw } from "./baseline.mjs";
+
+test("자정 보정: 0시 칸이 튀면 23시·1시 중간값, 원래 값은 apiPop·apiIndex에 남김 (12-18)", () => {
+  const hours = {
+    23: { pop: 15000, rain: 0, index: 120, rawIndex: 120 },
+    24: { pop: 13000, rain: 0, index: 170, rawIndex: 170 },
+    25: { pop: 8250, rain: 0, index: 117, rawIndex: 117 },
+  };
+  midnightFix(hours);
+  assert.equal(hours[24].rawIndex, 119);
+  assert.equal(hours[24].index, 119);
+  assert.equal(hours[24].pop, 11625);
+  assert.equal(hours[24].apiIndex, 170);
+  assert.equal(hours[24].apiPop, 13000);
+  assert.equal(hours[24].corrected, "midnight");
+  // 1시 칸이 없으면(예보 창이 짧을 때) 손대지 않음
+  const h2 = { 23: { pop: 1, rawIndex: 100, index: 100 }, 24: { pop: 1, rawIndex: 170, index: 170 } };
+  midnightFix(h2);
+  assert.equal(h2[24].index, 170);
+});
 
 test("지수: 평소와 같은 비율이면 100, 덜 빠지면 100 넘음", () => {
   assert.equal(guestIndex(5000, 10000, 500, 1000), 100);

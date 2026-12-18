@@ -56,10 +56,13 @@
           "rawIndex": 125
         },
         "24": {
-          "pop": 13000,
+          "pop": 11625,
           "rain": 30,
-          "index": 170,
-          "rawIndex": 175
+          "index": 119,
+          "rawIndex": 124,
+          "apiPop": 13000,
+          "apiIndex": 175,
+          "corrected": "midnight"
         },
         "25": {
           "pop": 8250,
@@ -120,10 +123,13 @@
           "rawIndex": 108
         },
         "24": {
-          "pop": 5250,
+          "pop": 5500,
           "rain": 30,
-          "index": 111,
-          "rawIndex": 116
+          "index": 103,
+          "rawIndex": 108,
+          "apiPop": 5250,
+          "apiIndex": 116,
+          "corrected": "midnight"
         },
         "25": {
           "pop": 4750,
