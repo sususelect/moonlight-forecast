@@ -1,0 +1,143 @@
+{
+  "night": "2026-12-18",
+  "madeAt": "2026-12-18 14:55",
+  "sample": false,
+  "source": "서울시 실시간 도시데이터(12시간 인구 예측·날씨·행사) · 기준값: 서울 생활인구",
+  "areas": {
+    "POI068": {
+      "label": "성수동카페거리",
+      "nowPop": 35000,
+      "nowAt": "2026-12-18 14:55",
+      "congest": null,
+      "events": [
+        {
+          "name": "[성동문화재단] 성수아뜰리에 연말기획전시 《겨울， 서로의 온기가 되는 풍경》",
+          "period": "2026-12-10~2026-12-31",
+          "place": "스탈릿 성수 3층 성수아뜰리에 (성수역 4번 출구 외부 연결통로)",
+          "url": "https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode=160580&menuNo=200009"
+        }
+      ],
+      "eventsTonight": 1,
+      "hours": {
+        "18": {
+          "pop": 33000,
+          "rain": 20,
+          "index": 111,
+          "rawIndex": 111
+        },
+        "19": {
+          "pop": 29000,
+          "rain": 30,
+          "index": 110,
+          "rawIndex": 115
+        },
+        "20": {
+          "pop": 27000,
+          "rain": 30,
+          "index": 119,
+          "rawIndex": 124
+        },
+        "21": {
+          "pop": 23000,
+          "rain": 30,
+          "index": 139,
+          "rawIndex": 134
+        },
+        "22": {
+          "pop": 19000,
+          "rain": 30,
+          "index": 134,
+          "rawIndex": 129
+        },
+        "23": {
+          "pop": 15000,
+          "rain": 30,
+          "index": 120,
+          "rawIndex": 125
+        },
+        "24": {
+          "pop": 13000,
+          "rain": 30,
+          "index": 170,
+          "rawIndex": 175
+        },
+        "25": {
+          "pop": 8250,
+          "rain": 30,
+          "index": 117,
+          "rawIndex": 122
+        },
+        "26": {
+          "pop": 7250,
+          "rain": 30,
+          "index": 108,
+          "rawIndex": 113
+        }
+      }
+    },
+    "POI025": {
+      "label": "뚝섬역",
+      "nowPop": 11000,
+      "nowAt": "2026-12-18 14:55",
+      "congest": null,
+      "events": [],
+      "eventsTonight": 0,
+      "hours": {
+        "18": {
+          "pop": 9750,
+          "rain": 20,
+          "index": 91,
+          "rawIndex": 91
+        },
+        "19": {
+          "pop": 9750,
+          "rain": 30,
+          "index": 98,
+          "rawIndex": 103
+        },
+        "20": {
+          "pop": 8750,
+          "rain": 30,
+          "index": 101,
+          "rawIndex": 106
+        },
+        "21": {
+          "pop": 7750,
+          "rain": 30,
+          "index": 109,
+          "rawIndex": 114
+        },
+        "22": {
+          "pop": 6750,
+          "rain": 30,
+          "index": 99,
+          "rawIndex": 104
+        },
+        "23": {
+          "pop": 6250,
+          "rain": 30,
+          "index": 103,
+          "rawIndex": 108
+        },
+        "24": {
+          "pop": 5250,
+          "rain": 30,
+          "index": 111,
+          "rawIndex": 116
+        },
+        "25": {
+          "pop": 4750,
+          "rain": 30,
+          "index": 103,
+          "rawIndex": 108
+        },
+        "26": {
+          "pop": 4250,
+          "rain": 30,
+          "index": 99,
+          "rawIndex": 104
+        }
+      }
+    }
+  }
+}

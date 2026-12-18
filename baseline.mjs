@@ -105,6 +105,42 @@ export function mixWithLog(rows, logDir, conf = cfg) {
   return out;
 }
 
+// 새벽 0~2시(밤 시각 24~26) 잇기(12-18, 사장님 "3시까지로 고쳐"):
+//   생활인구 0~2시는 주민까지 세서 3만 명대로 튀어 밤 모양이 끊김 → 이미 만든 23시 기준값 × 직접 수집 기록의 (다음 날 h시 ÷ 그날 23시) 평균
+//   요일 보정은 없음(기록이 수·목 밤뿐) — nightNote 로 화면 출처에 적음
+export function extendNight(baseline, logDir, conf = cfg) {
+  const out = structuredClone(baseline);
+  const pairs = {};
+  for (const a of conf.areas) {
+    const per = {};
+    for (const f of fs.readdirSync(logDir).filter((f) => f.endsWith(`_${a.name}.jsonl`))) for (const line of fs.readFileSync(path.join(logDir, f), "utf8").split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      let r; try { r = JSON.parse(line); } catch { continue; }
+      const day = r.time?.slice(0, 10), h = Number(r.time?.slice(11, 13));
+      const v = (Number(r.ppl_min) + Number(r.ppl_max)) / 2;
+      if (!day || day > conf.night || !Number.isFinite(v)) continue; // 본선 밤(그날 18시~) 자료는 아래에서 뺌
+      ((per[day] ||= {})[h] ||= []).push(v);
+    }
+    const avg = (xs) => xs.reduce((x, y) => x + y, 0) / xs.length;
+    const ratios = { 24: [], 25: [], 26: [] };
+    const used = [];
+    for (const day of Object.keys(per).sort()) {
+      const n = new Date(day + "T12:00:00Z"); n.setUTCDate(n.getUTCDate() + 1);
+      const nd = n.toISOString().slice(0, 10);
+      if (day >= conf.night || !per[day][23] || !per[nd] || nd > conf.night) continue; // 본선 날 새벽 0~2시(밤 전)까지는 씀
+      if (![0, 1, 2].every((h) => per[nd][h])) continue;
+      for (const h of [0, 1, 2]) ratios[h + 24].push(avg(per[nd][h]) / avg(per[day][23]));
+      used.push(day);
+    }
+    if (!used.length || out[a.id]?.[23] == null) continue;
+    for (const h of [24, 25, 26]) out[a.id][h] = Math.round(out[a.id][23] * avg(ratios[h]));
+    pairs[a.id] = used;
+  }
+  const ds = [...new Set(Object.values(pairs).flat())].sort();
+  out.nightNote = ds.length ? `새벽 0~2시 = 23시 기준값 × 직접 수집 기록(${ds.map((d) => d.slice(5)).join("·")} 밤)의 23시 대비 비율, 요일 보정 없음` : null;
+  return out;
+}
+
 // 예비: fetch_baseline.py 가 받은 baseline_raw.json({source,from,to,data:{동:{요일0=월:{"15":[…]}}}}) → 같은 모양
 export function fromRaw(raw, conf = cfg) {
   const wd = String((WD[conf.weekday] + 6) % 7); // 파이썬 weekday: 월=0
@@ -124,6 +160,14 @@ export function fromRaw(raw, conf = cfg) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let files = process.argv.slice(2);
+  if (files[0] === "--night-ext") {
+    const f = path.join(ROOT, "data", "baseline.json");
+    const b = extendNight(JSON.parse(fs.readFileSync(f, "utf8")), files[1] || path.join(os.homedir(), "seoul_citydata"));
+    fs.writeFileSync(f, JSON.stringify(b, null, 2));
+    console.log(b.nightNote);
+    for (const a of cfg.areas) console.log(a.label, [23, 24, 25, 26].map((h) => `${h}:${b[a.id]?.[h]}`).join(" "));
+    process.exit(0);
+  }
   let logDir = null;
   const mi = files.indexOf("--mix");
   if (mi >= 0) { logDir = files[mi + 1] || path.join(os.homedir(), "seoul_citydata"); files = files.filter((_, i) => i !== mi && i !== mi + 1); }

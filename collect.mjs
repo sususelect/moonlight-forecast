@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mid, guestIndex, adjust, previewIndex } from "./lib/core.mjs";
+import { mid, guestIndex, adjust, previewIndex, nightKey } from "./lib/core.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(ROOT, "data");
@@ -78,7 +78,7 @@ export function buildForecast(parsedByArea, baseline, conf = cfg) {
     const evN = eventsTonight(p.events, conf.night);
     const hours = {};
     for (const h of conf.hours) {
-      const k = `${conf.night} ${String(h).padStart(2, "0")}`;
+      const k = nightKey(conf.night, h); // 자정 넘은 24~26시는 다음 날 0~2시 자료
       const raw = guestIndex(p.fc[k], p.now, base[h], base[conf.nowHour]);
       hours[h] = {
         pop: p.fc[k] ?? null,
@@ -109,6 +109,13 @@ export function addActual(actuals, forecast, parsedByArea, baseline, hour, conf 
 }
 
 const pad = (h) => String(h).padStart(2, "0");
+// 자료 시각 → 밤 시각: 그날 18~23시 = 18~23, 다음 날 0~2시 = 24~26, 그 밖은 null
+export function nightHourOf(t, night) {
+  const day = String(t).slice(0, 10), h = Number(String(t).slice(11, 13));
+  if (day === night) return h;
+  const n = new Date(night + "T12:00:00Z"); n.setUTCDate(n.getUTCDate() + 1);
+  return day === n.toISOString().slice(0, 10) && h < 3 ? h + 24 : null;
+}
 function dayBefore(night) {
   const d = new Date(night + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
@@ -125,7 +132,7 @@ export function buildPreview(parsedByArea, conf = cfg) {
     const evN = eventsTonight(p.events, conf.night);
     const hours = {};
     for (const h of conf.hours) {
-      const rain = p.rain[`${conf.night} ${pad(h)}`] ?? null;
+      const rain = p.rain[nightKey(conf.night, h)] ?? null;
       hours[h] = { rain, index: previewIndex({ eventsEndingNear: h >= 21 && h <= 22 ? evN : 0, rainChance: rain }) };
     }
     out.areas[a.id] = { label: a.label, events: p.events, eventsTonight: evN, rainKnown: Object.values(hours).some((x) => x.rain != null), hours };
@@ -173,8 +180,8 @@ export function fromLog(rowsByArea, baseline, conf = cfg) {
       const seen = new Set();
       for (const r of rowsByArea[a.id] || []) {
         const t = String(r.time || "");
-        const h = Number(t.slice(11, 13));
-        if (t.slice(0, 10) !== conf.night || !conf.hours.includes(h) || seen.has(t)) continue; // 같은 자료 시각은 한 번만
+        const h = nightHourOf(t, conf.night);
+        if (h == null || !conf.hours.includes(h) || seen.has(t)) continue; // 같은 자료 시각은 한 번만
         seen.add(t);
         actuals = addActual(actuals, forecast, { [a.id]: parseCity(rowToCity(r)) }, baseline, h, { ...conf, areas: [a] });
       }
@@ -184,7 +191,8 @@ export function fromLog(rowsByArea, baseline, conf = cfg) {
 }
 
 function readLog(dir, conf = cfg) {
-  const months = [...new Set([dayBefore(conf.night), conf.night].map((d) => d.slice(0, 7)))];
+  const next = new Date(conf.night + "T12:00:00Z"); next.setUTCDate(next.getUTCDate() + 1);
+  const months = [...new Set([dayBefore(conf.night), conf.night, next.toISOString().slice(0, 10)].map((d) => d.slice(0, 7)))];
   const out = {};
   for (const a of conf.areas) {
     out[a.id] = months.flatMap((m) => {
@@ -240,7 +248,8 @@ async function main() {
     const once = async () => {
       const forecast = readJson(path.join(DATA, "forecast.json"), null);
       const parsed = await collectAll(null);
-      const hour = Number(new Date().toLocaleString("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", hour12: false }));
+      const h0 = Number(new Date().toLocaleString("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", hour12: false }));
+      const hour = h0 < 3 ? h0 + 24 : h0; // 새벽 0~2시 = 24~26
       const f = path.join(DATA, "actuals.json");
       writeJson(f, addActual(readJson(f, {}), forecast, parsed, baseline, hour));
       console.log(stamp(), "실제 기록", hour + "시");
@@ -248,7 +257,7 @@ async function main() {
     if (arg !== "--loop") return once();
     for (;;) {
       const h = Number(new Date().toLocaleString("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", hour12: false }));
-      if (h >= 1 && h < 17) { console.log("기록 시간(18시~24시) 끝"); return; }
+      if (h >= 3 && h < 17) { console.log("기록 시간(18시~새벽 3시) 끝"); return; }
       try { await once(); } catch (e) { console.error("기록 실패(다음 판 계속):", e.message); }
       await new Promise((r) => setTimeout(r, 10 * 60 * 1000));
     }

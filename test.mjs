@@ -1,8 +1,8 @@
 // node --test test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { guestIndex, adjust, breakeven, pledgeStatus, scorecard, bucket, previewIndex, nightReport, PLEDGE_DEADLINE } from "./lib/core.mjs";
-import { parseCity, buildForecast, addActual, buildPreview, fromLog, rowToCity } from "./collect.mjs";
+import { guestIndex, adjust, breakeven, pledgeStatus, scorecard, bucket, previewIndex, nightReport, PLEDGE_DEADLINE, hourLabel, nightKey, kindOf } from "./lib/core.mjs";
+import { parseCity, buildForecast, addActual, buildPreview, fromLog, rowToCity, nightHourOf } from "./collect.mjs";
 import { buildBaseline, fromRaw } from "./baseline.mjs";
 
 test("지수: 평소와 같은 비율이면 100, 덜 빠지면 100 넘음", () => {
@@ -19,15 +19,32 @@ test("보정: 행사 +10(최대 2건), 비 60% 이상 −15", () => {
   assert.equal(adjust(null, {}), null);
 });
 
-test("본전선: 손해 나는 시간에서 멈춤", () => {
-  const store = { usualNightSales: 100000, costRate: 40, laborPerHour: 20000, extraPerHour: 5000, usualClose: 21 };
-  const r = breakeven(store, { 21: 130, 22: 110, 23: 30 });
-  // 21시: 130000*0.6-25000=53000, 22시: 110000*0.6-25000=41000, 23시: 30000*0.6-25000=-7000
+test("본전선(12-18 새 식): 예상 매출 = 마감 전 1시간 매출 × (내일 그 시간 인원 ÷ 평소 마감 전 1시간 인원), 식당은 23시까지", () => {
+  const base = { 20: 1000, 21: 800, 22: 600, 23: 400, 24: 300 };
+  const shop = { kind: "식당", lastHourSales: 100000, costRate: 40, hourCost: 25000, usualClose: 21 };
+  const r = breakeven(shop, { 21: 100, 22: 100, 23: 150 }, base);
+  // 21시: 사람 80% → 8만, 재료 3.2만, 비용 2.5만 → 2.3만 / 22시: 60% → 6만 − 2.4만 − 2.5만 = 1.1만 / 23시: 식당 한계
+  assert.deepEqual(r.rows.map((x) => x.crowd), [80, 60, 60]);
+  assert.deepEqual(r.rows.map((x) => x.profit), [23000, 11000, 11000]);
+  assert.equal(r.rows[2].allowed, false);
   assert.equal(r.until, 23);
-  assert.equal(r.total, 94000);
-  assert.equal(r.recommend, true);
-  const no = breakeven({ ...store, laborPerHour: 90000 }, { 21: 100 });
-  assert.equal(no.recommend, false);
+  assert.equal(r.total, 34000);
+  const bar = breakeven({ ...shop, kind: "술집" }, { 21: 100, 22: 100, 23: 150, 24: 100 }, base);
+  assert.equal(bar.until, 24); // 술집은 23시(사람 60%)도 남음 → 자정까지, 자정 30% → 손해에서 멈춤
+  assert.equal(bar.rows[3].profit, 30000 - 12000 - 25000);
+  assert.equal(breakeven({ ...shop, hourCost: 90000 }, { 21: 100 }, base).recommend, false);
+  assert.equal(breakeven(shop, { 21: 100 }, {}).rows[0].sales, null); // 평소 인원 모르면 계산 안 함
+});
+
+test("밤 시각: 자정 넘으면 24~26, 업종 이름 묶기", () => {
+  assert.deepEqual([18, 24, 25, 26, 27].map(hourLabel), ["18시", "자정", "새벽 1시", "새벽 2시", "새벽 3시"]);
+  assert.equal(nightKey("2026-12-18", 23), "2026-12-18 23");
+  assert.equal(nightKey("2026-12-18", 25), "2026-12-19 01");
+  assert.equal(nightKey("2026-12-31", 24), "2027-01-01 00");
+  assert.equal(nightHourOf("2026-12-19 01:10", "2026-12-18"), 25);
+  assert.equal(nightHourOf("2026-12-19 03:10", "2026-12-18"), null);
+  assert.equal(nightHourOf("2026-12-18 21:10", "2026-12-18"), 21);
+  assert.deepEqual(["주점", "이자카야", "음식점", "디저트", "술집"].map(kindOf), ["술집", "술집", "식당", "카페", "술집"]);
 });
 
 test("약속: 5곳 이상이면 성립", () => {
@@ -93,7 +110,7 @@ test("정적판: 브라우저 안 상태만으로 가게 넣기 → 5곳 성립,
   const B = makeBundle();
   assert.ok(B.cfg && B.forecast && B.seed);
   const st = seedState(B.seed);
-  const r = upsertStore(st, B.cfg, { name: "시험 가게", area: "POI068", usualNightSales: 120000, costRate: 35, laborPerHour: 20000, extraPerHour: 6000, usualClose: 21 });
+  const r = upsertStore(st, B.cfg, { name: "시험 가게", area: "POI068", kind: "식당", lastHourSales: 120000, costRate: 35, hourCost: 26000, usualClose: 21 });
   assert.ok(r.id);
   assert.equal(upsertStore(st, B.cfg, { name: "", area: "POI068" }).error, "가게 이름과 상권을 넣어 주세요");
   setPledge(st, { id: r.id, pledged: true, until: 23 });
@@ -178,12 +195,64 @@ test("화면: 전날 예보로 '내일 연장' 본전선, 재확인 '낮음'이�
   const cfg = { night: "2026-12-18", areas: [{ id: "A", label: "가" }] };
   const pv = { madeAt: "2026-12-17 15:05", areas: { A: { hours: { 21: { index: 120 }, 22: { index: 120 } } } } };
   const fc = { madeAt: "2026-12-18 15:10", areas: { A: { hours: { 21: { index: 110 }, 22: { index: 30 } } } } };
-  const st = seedState({ stores: [{ id: "x", sample: true, area: "A", usualNightSales: 100000, costRate: 40, laborPerHour: 20000, extraPerHour: 5000, usualClose: 21, pledged: true, until: 23 }] });
-  const v = makeView(cfg, fc, {}, st, null, pv);
+  const st = seedState({ stores: [{ id: "x", sample: true, area: "A", kind: "음식점", lastHourSales: 100000, costRate: 40, hourCost: 25000, usualClose: 21, pledged: true, until: 23 }] });
+  const v = makeView(cfg, fc, {}, st, { base: { A: { 20: 1000, 21: 1000, 22: 1000 } } }, pv);
+  assert.equal(v.stores[0].kind, "식당");
+  assert.equal(v.hourLabels[27], "새벽 3시");
+  assert.equal(v.areas[0].base[22], 1000);
   assert.equal(v.areas[0].lowAt, 22);
   assert.equal(v.stores[0].be.until, 23);  // 전날 예보 120·120 → 23시까지
   assert.equal(v.stores[0].be2.until, 22); // 재확인 22시 30 → 22시부터 손해 → 22시에 닫기
   assert.equal(v.stores[0].sample, true);
   assert.equal(v.previewAt, "2026-12-17 15:05");
   assert.match(v.source, /내일 밤 예보 12-17 15:05.*재확인 12-18 15:10/);
+});
+
+test("예측 정확도: 예측 가운데 값 vs ±10분 안 실제 가운데 값, 같은 시각 두 번 수집은 한 번만", async () => {
+  const { accuracyOf } = await import("./accuracy.mjs");
+  const row = (time, min, max, fcst = []) => ({ time, ppl_min: String(min), ppl_max: String(max), fcst });
+  const rows = [
+    row("2026-12-18 15:00", 900, 1100, [{ FCST_TIME: "2026-12-18 16:00", FCST_PPLTN_MIN: "1050", FCST_PPLTN_MAX: "1150" }, { FCST_TIME: "2026-12-18 18:00", FCST_PPLTN_MIN: "500", FCST_PPLTN_MAX: "700" }]),
+    row("2026-12-18 15:00", 900, 1100, [{ FCST_TIME: "2026-12-18 16:00", FCST_PPLTN_MIN: "1050", FCST_PPLTN_MAX: "1150" }]), // 같은 자료 시각 중복
+    row("2026-12-18 16:05", 950, 1050),
+  ];
+  const r = accuracyOf(rows);
+  assert.equal(r.n, 1); // 18시는 실제 기록 없음 → 뺌, 중복 줄 뺌
+  assert.deepEqual(r.leads[1], { n: 1, err: 10 }); // 예측 1100 vs 실제 1000 → 10%
+});
+
+test("실제 가게: 업태 → 식당·술집·카페, 유흥·편의점 뺌, 상호에 술집 낱말이면 술집", async () => {
+  const { kindOfUptae } = await import("./stores_fetch.mjs");
+  assert.deepEqual(["호프/통닭", "정종/대포집/소주방", "감성주점", "커피숍", "제과점영업", "한식", "경양식", "기타"].map((u) => kindOfUptae(u)),
+    ["술집", "술집", "술집", "카페", "카페", "식당", "식당", "식당"]);
+  assert.equal(kindOfUptae("기타", "야화 혼술바 성수점"), "술집");
+  assert.equal(kindOfUptae("편의점"), null);
+  assert.equal(kindOfUptae("유흥주점"), null);
+});
+
+test("실제 가게: 중부원점 TM(EPSG:2097) → 위도·경도, 성수 상권 반경 안만", async () => {
+  const { tmToWgs84, meters, pickRow } = await import("./stores_fetch.mjs");
+  // 인허가 원자료의 한 점(성수동2가 무등산) — 성수동 안(37.54·127.05 근처)에 떨어져야 함
+  const ll = tmToWgs84(205222.486515292, 448231.135811849);
+  assert.ok(ll[0] > 37.53 && ll[0] < 37.56 && ll[1] > 127.04 && ll[1] < 127.07, String(ll));
+  // 원점(200000, 500000) = 북위 38°·동경 127°(Bessel) → WGS84로는 수백 m 안쪽
+  assert.ok(meters(tmToWgs84(200000, 500000), [38, 127]) < 500);
+  const row = (o) => ({ TRDSTATENM: "영업/정상", SITEWHLADDR: "서울특별시 성동구 성수동1가 1", BPLCNM: "가게", UPTAENM: "한식", ...o });
+  const near = pickRow(row({ X: 0, Y: 0 }));
+  assert.equal(near, null); // 좌표 없음
+  assert.equal(pickRow(row({ TRDSTATENM: "폐업", X: 205222, Y: 448231 })), null);
+});
+
+test("사장님 화면(12-18 밤): 캡처·영상 스크립트가 쓰는 자리 유지 + 광고·패키지 칸 + 확장 골목 자료 모양", async () => {
+  const fs = await import("node:fs");
+  const html = fs.readFileSync(new URL("./public/index.html", import.meta.url), "utf8");
+  const js = fs.readFileSync(new URL("./public/app.js", import.meta.url), "utf8");
+  for (const t of ["map", "lit", "week", "store", "events-sec", "report", "ads"]) assert.ok(html.includes(`data-tab="${t}"`), t);
+  for (const id of ["storeForm", "report-sec", "calendar", "areaCards", "login", "loginForm", "maps", "adsBox", "kindView", "applyBtn", "naverShot", "untilSel"]) assert.ok(html.includes(`id="${id}"`), id);
+  assert.ok(js.includes('"moon.ads.v1"') && js.includes('"moon.kind.v1"') && js.includes('id="pledgeBtn"') && js.includes('id="seatbox"'));
+  const al = JSON.parse(fs.readFileSync(new URL("./public/alleys.json", import.meta.url), "utf8"));
+  for (const a of al.alleys) {
+    assert.ok(/^POI\d+$/.test(a.id) && Array.isArray(a.center) && Array.isArray(a.stores), a.id);
+    for (const h of ["20", "21", "22", "23"]) assert.ok(a.hours[h] && "index" in a.hours[h], a.id + h);
+  }
 });

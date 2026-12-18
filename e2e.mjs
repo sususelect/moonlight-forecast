@@ -37,7 +37,7 @@ test("시연 한 바퀴", async (t) => {
   const bad = await call("/api/store", { name: "", area: "POI068" });
   assert.equal(bad.status, 400);
 
-  const s = (await call("/api/store", { name: "심사위원 가게", area: "POI068", usualNightSales: 120000, costRate: 35, laborPerHour: 20000, extraPerHour: 6000, usualClose: 21 })).body;
+  const s = (await call("/api/store", { name: "심사위원 가게", area: "POI068", kind: "식당", lastHourSales: 120000, costRate: 35, hourCost: 26000, usualClose: 21 })).body;
   assert.ok(s.id);
   assert.equal(s.be.recommend, true);
   assert.ok(s.be.until >= 22);
@@ -48,7 +48,11 @@ test("시연 한 바퀴", async (t) => {
 
   v = (await call("/api/sales", { id: s.id, sales: 300000 })).body;
   assert.equal(v.stores.find((x) => x.id === s.id).salesAfter, 300000);
-  assert.ok(cafe().report.judged > 0);
+  // 실제 데이터인데 채점하는 밤 기록(21시 이후)이 아직 없으면(12-18 15시~21시 사이) 판정할 칸이 0이 맞음 — 18~20시 기록만 있어도 0
+  const actualsFile = path.join(ROOT, "data", "actuals.json");
+  const realNoNight = fs.existsSync(path.join(ROOT, "data", "forecast.json")) && !Object.values(fs.existsSync(actualsFile) ? JSON.parse(fs.readFileSync(actualsFile, "utf8")) : {}).some((a) => Object.keys(a.hours || {}).some((h) => Number(h) >= 21));
+  if (realNoNight) assert.equal(cafe().report.judged, 0);
+  else assert.ok(cafe().report.judged > 0);
   assert.ok(cafe().preview, "전날 예보(예시)가 화면 자료에 들어감");
 
   for (const p of ["/", "/app.js", "/style.css", "/lib/core.mjs"]) assert.equal((await call(p)).status, 200, p);

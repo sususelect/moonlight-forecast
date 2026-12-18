@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fcstAccuracy } from "./accuracy.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(ROOT, "data");
@@ -20,7 +21,13 @@ export function makeBundle() {
     builtAt: new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }),
     cfg: JSON.parse(fs.readFileSync(path.join(ROOT, "config.json"), "utf8")),
     forecast, actuals, preview, seed: read("seed-stores.json"),
-    baseline: baseline ? { madeFrom: baseline.madeFrom } : null, // 평소 값 표만 안 넣고 설명만(화면 표시용)
+    // 성수 두 상권 영업 중 가게·업종(서울시 일반·휴게음식점 인허가) — 전화번호·주소는 안 넣음
+    realStores: (() => { const r = read("real-stores.json"); return r ? { source: r.source, fetchedAt: r.fetchedAt, areas: r.areas, counts: r.counts,
+      stores: r.stores.map(({ name, kind, uptae, area, lat, lng }) => ({ name, kind, uptae, area, lat, lng })) } : null; })(),
+    fcstAcc: real ? fcstAccuracy(JSON.parse(fs.readFileSync(path.join(ROOT, "config.json"), "utf8"))) : null, // 서울시 예측 인구 정확도(만들 때마다 다시 계산)
+    // 평소 인원은 밤 시간만(본전선 '사람이 빠지는 만큼 매출도 준다' 계산용, 12-18), 설명 글도 같이
+    baseline: baseline ? { madeFrom: baseline.madeFrom, nightNote: baseline.nightNote || null,
+      base: Object.fromEntries(Object.entries(baseline).filter(([k]) => /^POI/.test(k)).map(([k, v]) => [k, Object.fromEntries([15, ...Array.from({ length: 9 }, (_, i) => 18 + i)].filter((h) => v[h] != null).map((h) => [h, v[h]]))])) } : null,
   };
 }
 

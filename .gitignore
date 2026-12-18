@@ -1,3 +1,5 @@
 data/state.json
 data/raw/
 dist/
+final-run.log
+out/

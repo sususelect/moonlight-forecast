@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeView, seedState, upsertStore, setPledge, setSales } from "./lib/view.mjs";
+import { fcstAccuracy } from "./accuracy.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(ROOT, "data");
@@ -30,7 +31,8 @@ function preview() {
   const fc = forecast();
   return readJson(path.join(DATA, "preview.json"), null) || (fc?.sample ? readJson(path.join(DATA, "sample-preview.json"), null) : null);
 }
-const view = () => makeView(cfg, forecast(), actuals(), state, readJson(path.join(DATA, "baseline.json"), null), preview());
+const fcstAcc = (() => { try { return fcstAccuracy(cfg); } catch { return null; } })(); // 켤 때 한 번 계산
+const view = () => ({ ...makeView(cfg, forecast(), actuals(), state, readJson(path.join(DATA, "baseline.json"), null), preview()), fcstAcc });
 
 function body(req) {
   return new Promise((ok, bad) => {

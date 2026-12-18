@@ -1,0 +1,8 @@
+{
+  "source": "공휴일: 관공서의 공휴일에 관한 규정(대통령령) — 공공데이터포털 '한국천문연구원 특일 정보' API로 갱신(node holidays_fetch.mjs)",
+  "fetchedBy": "manual",
+  "days": [
+    { "date": "2026-12-25", "name": "성탄절" },
+    { "date": "2027-01-01", "name": "새해 첫날" }
+  ]
+}
