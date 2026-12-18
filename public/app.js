@@ -85,13 +85,13 @@ function renderMapTab() {
         ${dots}
       </svg>
       <div class="placelist">
-        <div class="note">지도 앱 가게 목록에 이렇게 보입니다 (지금은 '영업 중·영업 종료'만 표시 → '연장영업' 추가, 지도 앱과 선발 뒤 협의)</div>
+        <div class="note">지도 앱 가게 목록에 이렇게 보입니다. 지금 지도 앱은 사장님이 날짜를 정해 넣는 '임시 영업시간'뿐이고 반영에 최대 하루가 걸려, 약속을 전날 21시에 정합니다 → 성립하면 넣을 문구를 만들어 드림 · '연장영업' 표시는 지도 앱과 선발 뒤 협의</div>
         ${stores.filter((s) => s.pledged).slice(0, 5).map((s) => {
           const on = a.pledge.formed;
           const close = s.usualClose || 21;
           return `<div class="place"><b>${tagName(s)}</b>
-            ${on ? `<span class="ext">연장영업</span><span class="sub">당일 밤 ${s.until || 24}:00까지 · 평소 ${close}:00 종료</span>`
-                 : `<span class="closed">영업 종료 예정 ${close}:00</span><span class="sub">연장 약속 ${a.pledge.count}/${V.min}곳</span>`}</div>`;
+            ${on ? `<span class="ext">연장영업</span><span class="sub">${s.until || 24}:00에 영업 종료 · 평소 ${close}:00</span>`
+                 : `<span class="closed">영업 중 · ${close}:00에 영업 종료</span><span class="sub">연장 약속 ${a.pledge.count}/${V.min}곳</span>`}</div>`;
         }).join("")}
       </div></div>`;
   }).join("");
