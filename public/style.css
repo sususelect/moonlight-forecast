@@ -1262,3 +1262,10 @@ details.big-sales > small { display:block; margin-top:4px; }
   p, li, .card span { word-break:keep-all; }
   .usual-close { font-size:14px; line-height:1.5; }
 }
+@media (max-width:640px){
+  .big-rule-top, .big-why, .big-rule, .big-key-src { display:none !important; }
+  .big-until { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+  .big-until > span { white-space:nowrap; }
+  .big-until small.big-min { flex-basis:100%; white-space:normal; font-size:12px; }
+  .big-until select { flex:1 1 auto; min-width:0; }
+}

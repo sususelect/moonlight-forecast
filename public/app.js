@@ -1213,6 +1213,9 @@ const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const bigDates = (e) => { const f = (s) => (isYmd(s) ? mdw(s) : String(s || "").replace(/\((E|예정)\)/g, "").trim() + "(예정)"); return !e.end || e.start === e.end ? f(e.start) : `${f(e.start)} ~ ${f(e.end)}`; };
 const bigDeadline = (e) => (isYmd(e.start) ? new Date(`${addDays(e.start, -1)}T21:00:00+09:00`) : null);   // 전날 21시
 const bigBase = (e) => V.stores.filter((s) => s.area === e.area && s.pledged && s.id !== myId).length;   // 같은 골목에서 먼저 약속한 가게(이 기기 자료)
+// 06:20 사장님 "행사가 저렇게 긴데 약속하면 며칠로 약속한 거야" — 여러 날 행사는 어느 날 밤인지 고르게
+const bigNights = (e) => { if (!isYmd(e.start) || !isYmd(e.end) || e.end <= e.start) return []; const out = []; let d = new Date(e.start + "T12:00:00"); const end = new Date(e.end + "T12:00:00"); while (d <= end && out.length < 31) { out.push(d.toISOString().slice(0, 10)); d = new Date(d.getTime() + 864e5); } return out; };
+const bigNightTxt = (e, me) => { const v = me && loadBigP()[e.id]?.[me.id]; const n = v && typeof v === "object" ? v.night : null; const ns = bigNights(e); if (!ns.length) return mdw(e.start) + " 밤"; return n === "all" ? `전 기간 ${ns.length}일 밤` : mdw(n || ns[0]) + " 밤"; };
 const bigMine = (e, me) => !!(me && loadBigP()[e.id]?.[me.id]);
 const bigUntil = (e, me) => { const v = me && loadBigP()[e.id]?.[me.id]; return (v && typeof v === "object" && Number(v.until)) || bigMinUntil(e); };   // 옛 기록(시각 문자열)은 23시
 // 02:40 사장님: "주요 행사와 연관된 골목은 하나가 아니라 2~3개" — 성수 행사마다 '끝나고 갈 골목' = 성수동카페거리 + 뚝섬역(실측 2곳). 골목마다 따로 N/5·성립·가게 이름
@@ -1283,9 +1286,9 @@ function renderBig(a) {
       <details class="big-sales"><summary>행사 밤 예상 매출(예정) ${s.val != null ? `<b>약 ${man(s.val)}원</b>` : `<span class="big-sales-wait">${esc(s.txt)}</span>`}</summary><small>${s.val != null ? esc(s.txt) : `= 지난밤 시간대 매출 × (행사 밤 예상 지수 ÷ 그때 실측 지수) · ${esc(s.txt)}`} · 행사 밤 실측이 쌓이면 그 기록으로 추천</small></details>
       <div class="big-act">
         ${!me ? `<span class="note">로그인한 가게 기준으로 약속해요</span>`
-          : !mine ? `<label class="big-until"><span>몇 시까지</span><select data-biguntil="${esc(e.id)}" aria-label="이 행사 밤 몇 시까지 열지">${untilSteps(Math.min(Number(me.usualClose) || 21, 22)).filter((h) => h >= bigMinUntil(e)).map((h) => `<option value="${h}"${h === bigMinUntil(e) ? " selected" : ""}>${HL(h)}까지</option>`).join("")}</select><small class="big-min">최소 ${HL(bigMinUntil(e))}${e.endTime ? ` = 행사 끝 ${esc(e.endTime)} + 2시간` : ""}${bigEndH(e) != null && bigEndH(e) + 2 < (Number(V?.minUntil) || 23) ? "(23시보다 이르면 23시)" : ""}</small></label><button type="button" class="btn gold sm" data-bigp="${esc(e.id)}">이 행사 밤 연장 약속</button>`
-          : late ? `<span class="pledged-tag sm">약속함 · ${HL(bigUntil(e, me))}까지</span><button type="button" class="mb-x sub" data-bigsub="${esc(e.id)}">대타 구함</button>`
-          : `<span class="pledged-tag sm">약속함 · ${HL(bigUntil(e, me))}까지</span><button type="button" class="mb-x" data-bigp="${esc(e.id)}">약속 취소</button>`}
+          : !mine ? `${bigNights(e).length > 1 ? `<label class="big-until"><span>어느 날 밤</span><select data-bignight="${esc(e.id)}" aria-label="며칠 밤에 열지">${bigNights(e).map((d, i) => `<option value="${d}"${i === 0 ? " selected" : ""}>${mdw(d)} 밤</option>`).join("")}<option value="all">전 기간 ${bigNights(e).length}일 모두</option></select></label>` : ""}<label class="big-until"><span>몇 시까지</span><select data-biguntil="${esc(e.id)}" aria-label="이 행사 밤 몇 시까지 열지">${untilSteps(Math.min(Number(me.usualClose) || 21, 22)).filter((h) => h >= bigMinUntil(e)).map((h) => `<option value="${h}"${h === bigMinUntil(e) ? " selected" : ""}>${HL(h)}까지</option>`).join("")}</select><small class="big-min">최소 ${HL(bigMinUntil(e))}${e.endTime ? ` = 행사 끝 ${esc(e.endTime)} + 2시간` : ""}${bigEndH(e) != null && bigEndH(e) + 2 < (Number(V?.minUntil) || 23) ? "(23시보다 이르면 23시)" : ""}</small></label><button type="button" class="btn gold sm" data-bigp="${esc(e.id)}">이 행사 밤 연장 약속</button>`
+          : late ? `<span class="pledged-tag sm">약속함 · ${esc(bigNightTxt(e, me))} · ${HL(bigUntil(e, me))}까지</span><button type="button" class="mb-x sub" data-bigsub="${esc(e.id)}">대타 구함</button>`
+          : `<span class="pledged-tag sm">약속함 · ${esc(bigNightTxt(e, me))} · ${HL(bigUntil(e, me))}까지</span><button type="button" class="mb-x" data-bigp="${esc(e.id)}">약속 취소</button>`}
         ${formed ? `<button type="button" class="btn line sm" data-host="${esc(e.id)}">주최 측용 안내 페이지 미리 보기</button>` : ""}
         ${e.url ? `<a class="ev-link" href="${esc(e.url)}" target="_blank" rel="noopener">행사 정보</a>` : ""}
       </div>
@@ -1302,9 +1305,10 @@ function bindBig() {
     if (!me) return; const bp = loadBigP(), id = b.dataset.bigp, e = find(id); bp[id] ||= {};
     if (bp[id][me.id]) { delete bp[id][me.id]; localStorage.setItem(BIGP, JSON.stringify(bp)); toast(`${e?.name || "행사"} 밤 약속을 취소했어요 — 같은 골목 가게들에 알림이 가요`); renderMode(); return; }
     const us = document.querySelector(`#modeCard [data-biguntil="${CSS.escape(id)}"]`), until = Math.max(Number(us?.value) || 23, Number(V?.minUntil) || 23);
-    bp[id][me.id] = { at: new Date().toISOString(), until }; localStorage.setItem(BIGP, JSON.stringify(bp));
+    const ns = document.querySelector(`#modeCard [data-bignight="${CSS.escape(id)}"]`), night = ns?.value || (e && isYmd(e.start) ? e.start : null);
+    bp[id][me.id] = { at: new Date().toISOString(), until, night }; localStorage.setItem(BIGP, JSON.stringify(bp));
     const n = e ? bigCount(e) : 1;
-    addNote(e?.areaLabel || myArea().label, n >= V.min ? `${e?.name || "행사"} 밤 ${n}곳 성립 — 주최 측·구청 안내 가능, 먼저 약속한 ${n - 1}곳 사장님께 ${viaText()}로 알렸어요` : `${e?.name || "행사"} 밤 연장 약속 (${n}/${V.min}곳) — 5곳이 모이면 주최 측 안내 페이지·QR이 만들어져요`);
+    addNote(e?.areaLabel || myArea().label, n >= V.min ? `${e?.name || "행사"} 밤 ${n}곳 성립 — 주최 측·구청 안내 가능, 먼저 약속한 ${n - 1}곳 사장님께 ${viaText()}로 알렸어요` : `${e?.name || "행사"} ${e ? bigNightTxt(e, me) : "밤"} 연장 약속 (${n}/${V.min}곳) — 5곳이 모이면 주최 측 안내 페이지·QR이 만들어져요`);
     render();
   });
   document.querySelectorAll("#modeCard [data-bigsub]").forEach((b) => b.onclick = () => { const e = find(b.dataset.bigsub); addNote(e?.areaLabel || myArea().label, `${e?.name || "행사"} 밤 — 같은 골목 미신청 가게에 대타 요청을 보냈어요`); render(); });
