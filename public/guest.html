@@ -2,10 +2,12 @@
 <!--
   달빛예보 손님 화면 — 페르소나 카드(만들기 전에 정한 고객 한 사람)
   1. 고객: 20~30대 서울 직장인·데이트 손님
-  2. 답답한 순간: 금·토 밤 11시 넘어 2차·3차 갈 곳을 찾을 때, 성수·홍대 같은 골목에서
+  2. 답답한 순간: 금·토 밤 11시 넘어 2차·3차 갈 곳을 찾을 때, 성수 같은 골목에서(행사가 끝난 직후)
   3. 지금 때우는 법: 네이버 지도·인스타 검색 뒤 전화하거나 걸어가 봄 → 문 닫혀 헛걸음(택시비·시간)
-  4. 첫 판 견본: 골목별 지금 여는 가게 지도 + 새벽 여유 좌석 + 오늘 밤 행사
-  화면 순서(12-18 사장님 말): ① 골목 고르기 → ② 행사 고르기 → ③ 지금 갈 수 있는 곳 → ④ 지도(작게) → ⑤ 오늘 밤 끝나는 행사 → ⑥ 골목 패키지
+  4. 첫 판 견본: ① 행사 골목(5곳이 함께 연장을 약속한 골목만) ② 연장영업 가게 찾기(골목 상관없이 한 곳씩, 당번 약국 방식)
+  화면(12-19 사장님 결정): 주소 하나, 맨 위 탭 둘. ?tab=event → ① 행사 골목(행사장 QR), ?tab=open → ② 연장영업 가게 찾기(가게 QR). 기본 ①.
+  ① = 골목 고르기 → 요약 → 행사 고르기 → 가게 목록 → 지도 → 오늘 밤 끝나는 행사. 성립된 골목이 없으면 안내 + ②로 가는 단추.
+  ② = 연장 신청한 가게(약속 성립과 상관없이) + 평소 늦게 여는 술집을 가까운 골목 → 자리 있는 곳 → 늦게까지 여는 순으로.
 -->
 <html lang="ko">
 <head>
@@ -13,7 +15,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>달빛예보 — 오늘 밤, 어디까지 열려 있지?</title>
-<meta name="description" content="골목을 고르면 오늘 밤 늦게까지 여는 가게, 남은 자리, 끝나는 행사를 한 화면에.">
+<meta name="description" content="행사 끝나고 갈 골목과 지금 연장영업 중인 가게, 남은 자리를 한 화면에.">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
@@ -27,78 +29,149 @@
   <a class="g-owner" href="/">사장님 화면</a>
 </header>
 
+<!-- 맨 위 큰 탭 둘: ① 행사 골목 · ② 연장영업 가게 찾기 -->
+<nav class="g-modes" aria-label="화면 고르기">
+  <div class="g-modes-in" role="tablist">
+    <button type="button" role="tab" class="g-mode on" id="gTabEvent" data-tab="event" aria-selected="true" aria-controls="gPaneEvent">
+      <span class="g-mode-ico" aria-hidden="true">🎟️</span>
+      <span class="g-mode-t">행사 골목</span>
+      <small>행사 끝나고 갈 골목</small>
+    </button>
+    <button type="button" role="tab" class="g-mode" id="gTabOpen" data-tab="open" aria-selected="false" aria-controls="gPaneOpen" tabindex="-1">
+      <span class="g-mode-ico" aria-hidden="true">🏮</span>
+      <span class="g-mode-t">연장영업 가게 찾기</span>
+      <small>지금 늦게까지 여는 곳</small>
+    </button>
+  </div>
+</nav>
+
 <main class="g-app">
-  <!-- ① 골목 고르기: 맨 위 -->
-  <section class="g-alleys" id="g-alleys" aria-labelledby="gAlleysH">
-    <div class="g-alleys-head">
-      <h1 class="g-h1" id="gHeroH">오늘 밤, 어디까지 열려 있지?</h1>
-      <p class="g-date" id="gWhen">오늘 밤</p>
+  <!-- ① 행사 골목 -->
+  <section class="g-pane" id="gPaneEvent" role="tabpanel" aria-labelledby="gTabEvent">
+    <!-- 오늘·가까운 큰 행사 1~2건(big-events.json, 날짜 확정된 것만) -->
+    <div class="g-big" id="gBig" hidden></div>
+    <!-- 성립된 골목이 하나도 없을 때 -->
+    <div class="g-noformed" id="gNoFormed" hidden>
+      <p class="g-noformed-ico" aria-hidden="true">🌙</p>
+      <p class="g-noformed-t">오늘 밤 성립된 행사 골목이 없어요</p>
+      <p class="g-noformed-s">행사가 있는 골목에서 가게 5곳이<br>함께 늦게까지 열기로 하면 여기에 켜져요.<br>골목째 여는 곳과 한 곳씩 여는 가게는<br>'연장영업 가게 찾기'에서 볼 수 있어요.</p>
+      <button type="button" class="g-btn" data-go-tab="open">연장영업 가게 찾기</button>
     </div>
-    <h2 class="g-h2" id="gAlleysH"><span class="g-step" aria-hidden="true">1</span>골목 고르기</h2>
-    <div class="g-chips" id="gChips" role="radiogroup" aria-label="골목"></div>
+
+    <div class="g-pane-body" id="gEventBody">
+      <!-- 골목 고르기: 맨 위 -->
+      <section class="g-alleys" id="g-alleys" aria-labelledby="gAlleysH">
+        <div class="g-alleys-head">
+          <h1 class="g-h1" id="gHeroH">오늘 밤, 어디까지 열려 있지?</h1>
+          <p class="g-date" id="gWhen">오늘 밤</p>
+        </div>
+        <h2 class="g-h2" id="gAlleysH"><span class="g-step" aria-hidden="true">1</span>골목 고르기</h2>
+        <div class="g-chips" id="gChips" role="radiogroup" aria-label="골목"></div>
+      </section>
+
+      <!-- 고른 골목 한 줄 요약(위에 붙어 다님) -->
+      <div class="g-sum" id="gHero" aria-live="polite"><p class="g-loading">골목 정보를 불러오는 중이에요</p></div>
+
+      <section class="g-alleymore" aria-label="고른 골목 자세히">
+        <details class="g-nightwrap" id="gNightWrap">
+          <summary>오늘 밤 골목 붐빔 보기</summary>
+          <div class="g-night" id="gNight"></div>
+        </details>
+      </section>
+
+      <!-- 행사 고르기: 골목 바로 밑 -->
+      <section class="g-aftersec" id="gAfterSec" aria-labelledby="gAfterSecH">
+        <div class="g-sec-head">
+          <h2 class="g-h2" id="gAfterSecH"><span class="g-step" aria-hidden="true">2</span>행사 고르기</h2>
+          <p class="g-sec-sub">보고 있는 행사를 고르면<br>그 행사가 끝난 뒤에도 여는 곳만 보여 줘요</p>
+        </div>
+        <ul class="g-after-list" id="gAfterList" aria-label="오늘 밤 행사"></ul>
+      </section>
+
+      <!-- 지금 갈 수 있는 곳 -->
+      <section class="g-sec" id="g-stores" aria-labelledby="gStoresH">
+        <div class="g-sec-head">
+          <h2 class="g-h2" id="gStoresH"><span class="g-step" aria-hidden="true">3</span>지금 갈 수 있는 곳</h2>
+          <p class="g-sec-sub" id="gStoresSub"></p>
+        </div>
+        <div class="g-filters" id="gFilters" role="group" aria-label="가게 거르기">
+          <button type="button" data-f="all" class="on" aria-pressed="true">전체</button>
+          <button type="button" data-f="seat" aria-pressed="false">자리 있는 곳</button>
+          <button type="button" data-f="bar" aria-pressed="false">술집</button>
+          <button type="button" data-f="eat" aria-pressed="false">식당·카페</button>
+        </div>
+        <div id="gAfterChip"></div>
+        <ul class="g-list" id="gList" aria-live="polite"></ul>
+      </section>
+
+      <!-- 지도(작게, 크게 보기 단추) -->
+      <section class="g-mapsec" id="g-map" aria-labelledby="gMapH">
+        <div class="g-sec-head row">
+          <h2 class="g-h2 sm" id="gMapH">지도</h2>
+          <button type="button" class="g-mapsize" id="gMapSize" aria-expanded="false" aria-controls="gMapBox">지도 크게 보기</button>
+        </div>
+        <div class="g-mapbox" id="gMapBox"><div id="gMap" class="g-map" role="region" aria-label="가게 지도"></div></div>
+        <p class="g-maphint">빛나는 점은 오늘 밤 늦게까지 여는 가게,<br>점 테두리 색은 남은 자리예요.</p>
+      </section>
+
+      <!-- 오늘 밤 끝나는 행사(한 줄씩) -->
+      <section class="g-sec" id="g-events" aria-labelledby="gEventsH">
+        <div class="g-sec-head">
+          <h2 class="g-h2" id="gEventsH">오늘 밤 끝나는 행사</h2>
+          <p class="g-sec-sub">행사가 끝나는 시각에 맞춰 2차 자리를 잡아 보세요</p>
+        </div>
+        <div id="gEvents"></div>
+      </section>
+
+      <!-- 행사 공동 홍보(사장님이 올린 소식이 있을 때만) -->
+      <div class="g-promo-wrap" id="gPromoEvent"></div>
+    </div>
   </section>
 
-  <!-- 고른 골목 한 줄 요약(위에 붙어 다님) -->
-  <div class="g-sum" id="gHero" aria-live="polite"><p class="g-loading">골목 정보를 불러오는 중이에요</p></div>
-
-  <section class="g-alleymore" aria-label="고른 골목 자세히">
-    <details class="g-nightwrap" id="gNightWrap">
-      <summary>오늘 밤 골목 붐빔 보기</summary>
-      <div class="g-night" id="gNight"></div>
-    </details>
-  </section>
-
-  <!-- ② 행사 고르기: 골목 바로 밑 -->
-  <section class="g-aftersec" id="gAfterSec" aria-labelledby="gAfterSecH">
-    <div class="g-sec-head">
-      <h2 class="g-h2" id="gAfterSecH"><span class="g-step" aria-hidden="true">2</span>행사 고르기</h2>
-      <p class="g-sec-sub">보고 있는 행사를 고르면<br>그 행사가 끝난 뒤에도 여는 곳만 보여 줘요</p>
+  <!-- ② 연장영업 가게 찾기(당번 약국 방식: 골목 상관없이 한 곳씩) -->
+  <section class="g-pane" id="gPaneOpen" role="tabpanel" aria-labelledby="gTabOpen" hidden>
+    <section class="g-open-head" aria-labelledby="gOpenH">
+      <div class="g-alleys-head">
+        <h1 class="g-h1">오늘 밤, 어디까지 열려 있지?</h1>
+        <p class="g-date" id="gWhen2">오늘 밤</p>
+      </div>
+      <h2 class="g-h2" id="gOpenH">연장영업 가게 찾기</h2>
+      <p class="g-sec-sub">골목째 여는 곳과 한 곳씩 여는 가게를<br>모두 보여 줘요.</p>
+    </section>
+    <!-- 골목 단위 연장영업: 5곳 약속이 성립된 골목(행사 없어도) -->
+    <section class="g-sec g-open-alleys" id="gOpenAlleysSec" aria-labelledby="gOpenAlleysH">
+      <div class="g-sec-head">
+        <h2 class="g-h2" id="gOpenAlleysH">오늘 밤 골목째 여는 곳</h2>
+        <p class="g-sec-sub" id="gOpenAlleysSub">가게 5곳이 함께 늦게까지 여는 골목이에요.</p>
+      </div>
+      <ul class="g-alleycards" id="gOpenAlleys"></ul>
+    </section>
+    <section class="g-sec" aria-labelledby="gOpenStoresH">
+      <div class="g-sec-head">
+        <h2 class="g-h2" id="gOpenStoresH">연장영업 중인 가게</h2>
+        <p class="g-sec-sub">골목 식당 대부분이 닫는 시간 뒤에도<br>여는 가게를 모아 보여 줘요.<br>걸어서 갈 수 있는 골목 단위예요.</p>
+      </div>
+    </section>
+    <div class="g-open-tools">
+      <div class="g-filters" id="gOpenChips" role="group" aria-label="골목 거르기"></div>
+      <button type="button" class="g-near" id="gNear">📍 내 위치에서 가까운 순</button>
     </div>
-    <ul class="g-after-list" id="gAfterList" aria-label="오늘 밤 행사"></ul>
-  </section>
+    <!-- 골목별 '같은 업종이 보통 몇 시에 닫는지' 한 줄 -->
+    <ul class="g-usual" id="gOpenUsual" aria-label="골목별 평소 마감 시각"></ul>
+    <div class="g-open-sum" id="gOpenSum" aria-live="polite"></div>
+    <ul class="g-list" id="gOpenList" aria-live="polite"></ul>
+    <div id="gOpenClosed"></div>
 
-  <!-- ③ 지금 갈 수 있는 곳 -->
-  <section class="g-sec" id="g-stores" aria-labelledby="gStoresH">
-    <div class="g-sec-head">
-      <h2 class="g-h2" id="gStoresH"><span class="g-step" aria-hidden="true">3</span>지금 갈 수 있는 곳</h2>
-      <p class="g-sec-sub" id="gStoresSub"></p>
-    </div>
-    <div class="g-filters" id="gFilters" role="group" aria-label="가게 거르기">
-      <button type="button" data-f="all" class="on" aria-pressed="true">전체</button>
-      <button type="button" data-f="seat" aria-pressed="false">자리 있는 곳</button>
-      <button type="button" data-f="bar" aria-pressed="false">술집</button>
-      <button type="button" data-f="eat" aria-pressed="false">식당·카페</button>
-    </div>
-    <div id="gAfterChip"></div>
-    <ul class="g-list" id="gList" aria-live="polite"></ul>
-  </section>
+    <section class="g-mapsec" id="g-map2" aria-labelledby="gMap2H">
+      <div class="g-sec-head row">
+        <h2 class="g-h2 sm" id="gMap2H">지도</h2>
+        <button type="button" class="g-mapsize" id="gMapSize2" aria-expanded="false" aria-controls="gMapBox2">지도 크게 보기</button>
+      </div>
+      <div class="g-mapbox" id="gMapBox2"><div id="gMap2" class="g-map" role="region" aria-label="연장영업 가게 지도"></div></div>
+      <p class="g-maphint">빛나는 점은 오늘 밤 늦게까지 여는 가게,<br>점 테두리 색은 남은 자리예요.</p>
+    </section>
 
-  <!-- ④ 지도(작게, 크게 보기 단추) -->
-  <section class="g-mapsec" id="g-map" aria-labelledby="gMapH">
-    <div class="g-sec-head row">
-      <h2 class="g-h2 sm" id="gMapH">지도</h2>
-      <button type="button" class="g-mapsize" id="gMapSize" aria-expanded="false" aria-controls="gMapBox">지도 크게 보기</button>
-    </div>
-    <div class="g-mapbox" id="gMapBox"><div id="gMap" class="g-map" role="region" aria-label="가게 지도"></div></div>
-    <p class="g-maphint">빛나는 점은 오늘 밤 늦게까지 여는 가게,<br>점 테두리 색은 남은 자리예요.</p>
-  </section>
-
-  <!-- ⑤ 오늘 밤 끝나는 행사(한 줄씩) -->
-  <section class="g-sec" id="g-events" aria-labelledby="gEventsH">
-    <div class="g-sec-head">
-      <h2 class="g-h2" id="gEventsH">오늘 밤 끝나는 행사</h2>
-      <p class="g-sec-sub">행사가 끝나는 시각에 맞춰 2차 자리를 잡아 보세요</p>
-    </div>
-    <div id="gEvents"></div>
-  </section>
-
-  <!-- ⑥ 골목 패키지 -->
-  <section class="g-sec" id="g-deals" aria-labelledby="gDealsH">
-    <div class="g-sec-head">
-      <h2 class="g-h2" id="gDealsH">골목 패키지</h2>
-      <p class="g-sec-sub">카드를 누르면 구성과 가게 위치를 볼 수 있어요.</p>
-    </div>
-    <div id="gDeals"></div>
+    <div class="g-promo-wrap" id="gPromoOpen"></div>
   </section>
 
   <footer class="g-foot" aria-label="달빛예보">
@@ -106,18 +179,7 @@
   </footer>
 </main>
 
-<nav class="g-tabbar" aria-label="화면 이동">
-  <a href="#g-alleys" data-t="g-alleys"><span aria-hidden="true">🌙</span>골목</a>
-  <a href="#gAfterSec" data-t="gAfterSec"><span aria-hidden="true">🎟️</span>행사</a>
-  <a href="#g-map" data-t="g-map"><span aria-hidden="true">📍</span>지도</a>
-  <a href="#g-deals" data-t="g-deals"><span aria-hidden="true">🎁</span>패키지</a>
-</nav>
-
 <div class="g-toast" id="gToast" role="status" aria-live="polite"></div>
-
-<dialog class="g-sheet" id="gSheet" aria-labelledby="gSheetH">
-  <div class="g-sheet-in" id="gSheetBody"></div>
-</dialog>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script type="module" src="/guest.js"></script>

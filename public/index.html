@@ -40,7 +40,7 @@
       <button type="button" data-tab="events-sec">주요 행사</button>
       <button type="button" data-tab="store">예상 매출</button>
       <button type="button" data-tab="lit" class="more-tab">연장 가게 지도</button>
-      <button type="button" data-tab="ads" class="more-tab">광고·패키지</button>
+      <button type="button" data-tab="ads" class="more-tab">행사 공동 홍보</button>
       <button type="button" data-tab="report" class="more-tab">지난밤 결과</button>
     </nav>
     <a class="cta" href="#store" data-go="store">우리 가게 넣어 보기</a>
@@ -52,12 +52,23 @@
   <div class="wrap ab"><b>골목</b><div class="seg" id="areaFilter" role="radiogroup" aria-label="골목 고르기"></div><span class="ab-note" id="abNote"></span></div>
 </div>
 
+<div class="modebar" id="modeBar">
+  <div class="wrap">
+    <p class="mode-desc">행사가 끝난 인파를 약속한 골목으로 잇는 것이 달빛예보의 주 수단입니다.<br>평상시는 당번 약국처럼 연장 가게에 수요를 몰아 줍니다.</p>
+    <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="밤 종류">
+      <button type="button" role="tab" data-mode="event">① 행사 밤<small>같은 골목 5곳 약속 · 주최 측 안내</small></button>
+      <button type="button" role="tab" data-mode="usual">② 평상시<small>당번 약국</small></button>
+    </div>
+    <div class="mode-card" id="modeCard" aria-live="polite"></div>
+  </div>
+</div>
+
 <section class="hero" id="top">
   <div class="wrap hero-grid">
     <div class="hero-text">
       <p class="when" id="night"></p>
       <h1>내일 밤 골목에 손님이 올지 미리 알고, 다섯 가게가 모이면 함께 늦게 엽니다</h1>
-      <p class="sub">혼자 불 켜고 기다리지 않게<br>같은 골목 식당 5곳이 약속하면 함께 엽니다</p>
+      <p class="sub">행사 밤, 같은 골목 식당 5곳이 약속하면<br>주최 측·구청이 안내할 수 있는 '열린 골목'이 됩니다</p>
       <div class="hero-act">
         <a class="btn gold" href="#store" data-go="store">우리 가게 넣어 보기</a>
         <a class="btn line" href="#lit" data-go="lit">불 켜질 골목 보기</a>
@@ -141,7 +152,7 @@
     </div>
   </section>
 
-  <div class="more-div" role="separator"><div class="wrap"><h2>더 보기</h2><p>연장 가게 지도 · 광고·패키지 · 지난밤 결과</p></div></div>
+  <div class="more-div" role="separator"><div class="wrap"><h2>더 보기</h2><p>연장 가게 지도 · 행사 공동 홍보 · 지난밤 결과</p></div></div>
 
   <section class="sec more" id="lit">
     <div class="wrap">
@@ -156,8 +167,8 @@
   <section class="sec more alt" id="ads">
     <div class="wrap">
       <header class="sec-head">
-        <h2>광고·패키지 신청</h2>
-        <p>손님이 많이 보는 밤 화면에 우리 가게를 알리거나,<br>늦게 오는 손님용 심야 패키지를 올려요.<br>시범 기간엔 무료예요.</p>
+        <h2>행사 공동 홍보 카드</h2>
+        <p>행사 홍보와 함께 노출되는 우리 가게 카드예요.<br>손님이 많이 보는 행사 밤 화면에 한 줄로 떠요.<br>시범 기간엔 무료예요.</p>
       </header>
       <div id="adsBox"></div>
     </div>
@@ -177,7 +188,7 @@
 <aside class="apply" id="apply" aria-label="내일 밤 연장 영업 신청">
   <button type="button" class="apply-btn" id="applyBtn"><b>내일 밤 연장 영업 신청</b><small>달빛예보에 표시 + 네이버 영업시간 바로 바꾸기</small></button>
   <button type="button" class="naver-go" id="naverGoBtn" disabled>네이버 지도 영업시간 바꾸러 가기 ↗</button>
-  <div class="apply-cancel-row"><button type="button" class="mb-x" id="applyCancel" hidden>신청 취소</button><p class="penalty" id="applyWarn" hidden></p></div>
+  <div class="apply-cancel-row"><div class="mb-row"><button type="button" class="mb-x sub" id="applySub" hidden>대타 구함</button><button type="button" class="mb-x" id="applyCancel" hidden>신청 취소</button></div><p class="penalty" id="applyWarn" hidden></p></div>
   <div class="my-box" id="myDates" aria-live="polite"></div>
   <div class="my-box" id="mySeat"></div>
   <div class="my-box mb-notes" id="myNotes" aria-live="polite"></div>
