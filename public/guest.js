@@ -32,10 +32,16 @@ const untilLabel = (h) => (h == null ? "" : h % 1 ? `${untilLabel(Math.floor(h))
 const toNightH = (u) => { if (u == null || u === "") return null; if (typeof u === "number") return u; const m = String(u).match(/(\d{1,2})(?::(\d{2}))?/); if (!m) return null; const h = Number(m[1]); return h < 12 ? h + 24 : h; };
 const pad = (n) => String(n).padStart(2, "0");
 const hhmm = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-const nowNightH = () => { const h = new Date().getHours(); return h < 6 ? h + 24 : h; };
+const NOW = () => {
+  const real = new Date(), night = String((typeof SV !== "undefined" && SV?.night) || (typeof B !== "undefined" && B?.cfg?.night) || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(night)) return real;
+  const t0 = new Date(night + "T18:00:00+09:00").getTime(), t1 = t0 + 12 * 3600e3;
+  return real.getTime() >= t0 && real.getTime() < t1 ? real : new Date(night + "T22:30:00+09:00");
+};
+const nowNightH = () => { const h = NOW().getHours(); return h < 6 ? h + 24 : h; };
 // 지금 시각(밤 시각, 분 포함): 새벽 1시 30분 → 25.5
-const nowNightF = () => nowNightH() + new Date().getMinutes() / 60;
-const nowHHMM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const nowNightF = () => nowNightH() + NOW().getMinutes() / 60;
+const nowHHMM = () => { const d = NOW(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 // 남은 자리 갱신이 얼마나 지났는지: 방금 / 12분 전 / 2시간 전 / 12/17 23:10
 const agoText = (iso) => {
   const t = new Date(iso).getTime(); if (Number.isNaN(t)) return "";
@@ -705,7 +711,7 @@ function openList() {
 }
 // ② 위쪽: 골목째 여는 곳(5곳 약속이 성립된 골목 전부, 행사 없어도) — 가게 수·자리 있는 곳·몇 시까지·지도 보기
 function renderOpenAlleys(rank) {
-  const formed = formedAreas().sort((x, y) => rank[x.id] - rank[y.id]), ext = extAlleys();
+  const formed = formedAreas().sort((x, y) => rank[x.id] - rank[y.id]), ext = []; // 12-19 05:59 사장님: 예정 골목 카드 뺌
   $("#gOpenAlleysSec").hidden = !formed.length && !ext.length;
   if (!formed.length && !ext.length) return;
   $("#gOpenAlleysSub").innerHTML = formed.length ? "가게 5곳이 함께 늦게까지 여는 골목이에요." : "아직 오늘 밤 골목째 여는 곳은 없어요.<br>아래 골목은 행사 밤에 가게 5곳이 함께 열기로 하면 켜져요.";
